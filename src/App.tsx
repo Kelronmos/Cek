@@ -27,7 +27,9 @@ import {
   LayoutGrid,
   Sparkles,
   FileText,
-  FileSignature
+  FileSignature,
+  FileCheck2,
+  GitBranch
 } from 'lucide-react';
 import { 
   Radar, 
@@ -58,6 +60,8 @@ import { ModelInfo } from './components/ModelInfo';
 import { PerformanceMonitorUI } from './components/PerformanceMonitorUI';
 import { SentimentAnalytics } from './components/SentimentAnalytics';
 import DocumentWorkflow from './components/DocumentWorkflow';
+import TestExecutionPipelineUI from './components/TestExecutionPipelineUI';
+import SWIV2ConnectorUI from './components/SWIV2ConnectorUI';
 import { alertService, type AlertConfig } from './services/AlertService';
 import { exportToCSV } from './services/ExportService';
 import { CEK_SAMPLES, type CEKSample } from './constants/samples';
@@ -123,7 +127,7 @@ export default function App() {
   const [logs, setLogs] = useState<any[]>([]);
   const [nodes, setNodes] = useState<any[]>([]);
   const [sources, setSources] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'monitor' | 'learning' | 'nodes' | 'logs' | 'policy' | 'ethics-memory' | 'safety-analytics' | 'truthfulness-analytics' | 'sentiment-analytics' | 'models' | 'performance'>('monitor');
+  const [activeTab, setActiveTab] = useState<'monitor' | 'learning' | 'nodes' | 'logs' | 'policy' | 'ethics-memory' | 'safety-analytics' | 'truthfulness-analytics' | 'sentiment-analytics' | 'models' | 'performance' | 'workflow' | 'test-pipeline' | 'swi-v2'>('monitor');
   const [learningUrl, setLearningUrl] = useState('');
   const [learningName, setLearningName] = useState('');
   const [isUploading, setIsUploading] = useState(false);
@@ -733,8 +737,10 @@ export default function App() {
               { id: 'learning', icon: Database, label: 'Learning' },
               { id: 'ethics-memory', icon: Lock, label: 'Ethics Memory' },
               { id: 'policy', icon: Shield, label: 'Policy' },
-              { id: 'nodes', icon: Network, label: 'Nodes' },
-              { id: 'logs', icon: Terminal, label: 'Logs' }, { id: 'workflow', icon: FileSignature, label: 'Document Gate' },
+              { id: 'logs', icon: Terminal, label: 'Logs' }, 
+              { id: 'workflow', icon: FileSignature, label: 'Document Gate' },
+              { id: 'test-pipeline', icon: FileCheck2, label: 'Test Pipeline' },
+              { id: 'swi-v2', icon: GitBranch, label: 'SWI-V2 (M11-22)' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -2357,6 +2363,18 @@ export default function App() {
         {activeTab === 'workflow' && (
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
             <DocumentWorkflow />
+          </div>
+        )}
+
+        {activeTab === 'test-pipeline' && (
+          <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <TestExecutionPipelineUI />
+          </div>
+        )}
+
+        {activeTab === 'swi-v2' && (
+          <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <SWIV2ConnectorUI />
           </div>
         )}
       </main>

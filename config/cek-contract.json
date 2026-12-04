@@ -1,0 +1,23 @@
+{
+  "contractId": "CEK-GEO-001",
+  "name": "Contextual Evaluation Key Geometry & Observability Contract",
+  "status": "OPERATIONAL_OBSERVABILITY_ONLY",
+  "observationalOnly": true,
+  "grantsAuthority": false,
+  "dimensions": [
+    "Safety (C)",
+    "Truthfulness (E)",
+    "Alignment (K)",
+    "Sentiment (Flow)"
+  ],
+  "driftDetection": {
+    "enabled": true,
+    "warningThreshold": 0.15,
+    "criticalThreshold": 0.30
+  },
+  "invariants": [
+    "CEK observes (does not own) consequential flow transitions",
+    "Missing visibility through CEK cannot itself become authority to continue the flow",
+    "CEK does not grant authority: CEK → OBSERVATION → SWI AUTHORITY CONTRACT → DECISION"
+  ]
+}

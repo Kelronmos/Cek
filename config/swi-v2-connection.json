@@ -1,0 +1,169 @@
+{
+  "schema": "swi.v2.connection.v1",
+  "ownerIdentity": {
+    "githubHandle": "Kelronmos",
+    "authorName": "Keletso Ronald Mosidila",
+    "authorEmail": "kelronmosidila@gmail.com"
+  },
+  "repository": {
+    "owner": "Kelronmos",
+    "name": "SWI-V2-Modules-11-22",
+    "url": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+    "gitUrl": "https://github.com/Kelronmos/SWI-V2-Modules-11-22.git",
+    "branch": "main",
+    "verifiedHeadSha": "f41745288385feb4fa542b6d1e4e4062a2eca0a3",
+    "license": "Apache-2.0"
+  },
+  "linkedRepositories": [
+    {
+      "id": "swi-v2",
+      "owner": "Kelronmos",
+      "name": "SWI-V2-Modules-11-22",
+      "url": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+      "branch": "main",
+      "verifiedHeadSha": "f41745288385feb4fa542b6d1e4e4062a2eca0a3",
+      "role": "Governing spine, Module 11 admission, CEK-GEO-001 & experimental CEK alignment monitor"
+    },
+    {
+      "id": "cek",
+      "owner": "Kelronmos",
+      "name": "Cek",
+      "url": "https://github.com/Kelronmos/Cek",
+      "branch": "main",
+      "verifiedHeadSha": "a83e91f883f97a911427405624f604e1529ccc1b",
+      "role": "CEK Alignment Monitor application repository (observational vector & telemetry)"
+    },
+    {
+      "id": "swi-v1",
+      "owner": "Kelronmos",
+      "name": "SWI-V1-Module-1-10",
+      "url": "https://github.com/Kelronmos/SWI-V1-Module-1-10",
+      "branch": "main",
+      "verifiedHeadSha": "bf06df7ebb2631896b5505f3aecffd3940a45299",
+      "role": "SWI V1 foundation modules 00–10 & formation-path status lineage"
+    }
+  ],
+  "cekIntegration": {
+    "contractIds": [
+      "CEK-GEO-001",
+      "SWI-CEK-GODSEYE-FLOW-OBSERVABILITY-01",
+      "cek-observation-1.0-experimental",
+      "cek-finding-1.0-experimental"
+    ],
+    "upstreamSourceRepo": "https://github.com/Kelronmos/Cek",
+    "geometrySpecRepo": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+    "classification": "OBSERVATIONAL / EXPERIMENTAL",
+    "authorityEstablished": false,
+    "executionPermitted": false
+  },
+  "governingFormula": "Permit(a) ⟺ ∀L,G,S,H: C(a) ⊆ L ∩ G ∩ S ∩ H  ∧  E(a) ≠ ∅",
+  "nonClaims": [
+    "TESTED ≠ PROVEN",
+    "PROVEN ≠ SEALED",
+    "SEALED ≠ PRODUCTION AUTHORIZED",
+    "GENERATED ZIP ≠ EXECUTED PROOF",
+    "REPLAY RECORD ≠ DURABLE REPLAY",
+    "GREEN TEST ≠ S9 PROVEN",
+    "SIGNATURE ≠ AUTHORITY",
+    "OBSERVATION ≠ AUTHORITY"
+  ],
+  "productionAuthorized": false,
+  "modules": [
+    {
+      "id": "M11",
+      "packagePath": "swi_v2/module11/foundation_admission.py",
+      "name": "Foundation Admission Gate",
+      "status": "SEALED (historical)",
+      "contractId": "canonicalization_v0 / foundation_admission",
+      "notes": "Admits schema + integrity + allowed verification_status. Does NOT establish factual truth or action safety."
+    },
+    {
+      "id": "M12",
+      "packagePath": "swi_v2/module12/__init__.py",
+      "name": "Evidence Normalization",
+      "status": "FROZEN / DESIGN PENDING",
+      "contractId": "docs/M12_CONTRACT.md",
+      "notes": "Type boundary only — requires AdmittedInput. Frozen until Gates A–D."
+    },
+    {
+      "id": "M13",
+      "packagePath": "swi_v2/module13/__init__.py",
+      "name": "Module 13",
+      "status": "BLOCKED / DESIGN PENDING",
+      "contractId": null,
+      "notes": "DESIGN PENDING / IMPLEMENTATION PENDING"
+    },
+    {
+      "id": "M14",
+      "packagePath": "swi_v2/module14/__init__.py",
+      "name": "Module 14",
+      "status": "BLOCKED / DESIGN PENDING",
+      "contractId": null,
+      "notes": "DESIGN PENDING / IMPLEMENTATION PENDING"
+    },
+    {
+      "id": "M15",
+      "packagePath": "swi_v2/module15/__init__.py",
+      "name": "Module 15",
+      "status": "BLOCKED / DESIGN PENDING",
+      "contractId": null,
+      "notes": "DESIGN PENDING / IMPLEMENTATION PENDING"
+    },
+    {
+      "id": "M16",
+      "packagePath": "swi_v2/module16/__init__.py",
+      "name": "Module 16",
+      "status": "BLOCKED / DESIGN PENDING",
+      "contractId": null,
+      "notes": "DESIGN PENDING / IMPLEMENTATION PENDING"
+    },
+    {
+      "id": "M17",
+      "packagePath": "swi_v2/module17/__init__.py",
+      "name": "Module 17",
+      "status": "BLOCKED / DESIGN PENDING",
+      "contractId": null,
+      "notes": "DESIGN PENDING / IMPLEMENTATION PENDING"
+    },
+    {
+      "id": "M18",
+      "packagePath": "swi_v2/module18/__init__.py",
+      "name": "Module 18",
+      "status": "BLOCKED / DESIGN PENDING",
+      "contractId": null,
+      "notes": "DESIGN PENDING / IMPLEMENTATION PENDING"
+    },
+    {
+      "id": "M19",
+      "packagePath": "swi_v2/module19/__init__.py",
+      "name": "Module 19",
+      "status": "BLOCKED / DESIGN PENDING",
+      "contractId": null,
+      "notes": "DESIGN PENDING / IMPLEMENTATION PENDING"
+    },
+    {
+      "id": "M20",
+      "packagePath": "swi_v2/module20/__init__.py",
+      "name": "Module 20",
+      "status": "BLOCKED / DESIGN PENDING",
+      "contractId": null,
+      "notes": "DESIGN PENDING / IMPLEMENTATION PENDING"
+    },
+    {
+      "id": "M21",
+      "packagePath": "swi_v2/module21/__init__.py",
+      "name": "Module 21",
+      "status": "BLOCKED / DESIGN PENDING",
+      "contractId": null,
+      "notes": "DESIGN PENDING / IMPLEMENTATION PENDING"
+    },
+    {
+      "id": "M22",
+      "packagePath": "swi_v2/module22/__init__.py",
+      "name": "Module 22",
+      "status": "BLOCKED / DESIGN PENDING",
+      "contractId": null,
+      "notes": "DESIGN PENDING / IMPLEMENTATION PENDING"
+    }
+  ]
+}

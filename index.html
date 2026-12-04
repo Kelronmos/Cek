@@ -1,13 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My Google AI Studio App</title>
+    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="description" content="SWI Core & CEK Alignment Architecture - Sovereign Web Intelligence Microkernel & Execution Integrity System" />
+    <link rel="manifest" href="/manifest.json" />
+    <title>SWI Core &amp; CEK Alignment Architecture</title>
   </head>
-  <body>
+  <body class="bg-[#050505] text-[#ededed] antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch((err) => {
+            console.warn('[SWI-SW] Service worker registration ignored:', err);
+          });
+        });
+      }
+    </script>
   </body>
 </html>
-

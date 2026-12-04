@@ -1,0 +1,18 @@
+{
+  "layer": "authorization",
+  "permitId": "permit_fixture_001",
+  "admittedContextId": "adm_fixture_001",
+  "issuedAt": 1776250000000,
+  "expiresAt": 1776253600000,
+  "nonce": "nonce_fixture_valid_abc123",
+  "authorizedScope": ["EXECUTE_POLICY_AUDIT", "PROCESS_DOCUMENT"],
+  "signers": [
+    {
+      "id": "signer_01",
+      "name": "K. R. Mosidila",
+      "role": "Chief System Architect",
+      "publicKeyFingerprint": "ed25519:7a8b9c0d1e2f3a4b"
+    }
+  ],
+  "signatureDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

@@ -1,0 +1,14 @@
+{
+  "contractId": "SMS-CONTRACT-001",
+  "name": "Sovereign Mesh System Adapter Contract & Test Double Specification",
+  "status": "BLOCKED_ORIGINAL_SOURCE_REPLACED_WITH_TEST_DOUBLE",
+  "targetRepository": "https://github.com/Kelronmos/SMS",
+  "httpStatus": 404,
+  "blockerDocumentation": "Repository returned HTTP 404. Original source not accessible. Using explicit contract test double. Test double must not be represented as original source.",
+  "grantsAuthority": false,
+  "invariants": [
+    "SMS network presence or packet delivery is strictly DATA layer",
+    "SMS does not grant authority: CAPABILITY ≠ PERMISSION",
+    "Mesh messages must pass through SWI Execution Integrity Gate before action"
+  ]
+}

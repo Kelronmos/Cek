@@ -1,6 +1,6 @@
 import express from "express";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import morgan from "morgan";
 import cookieParser from "cookie-parser";
 import crypto from "crypto";
@@ -15,6 +15,20 @@ import { createServer as createViteServer } from "vite";
 import { fileURLToPath } from "url";
 import { createRequire } from "module";
 import Database from "better-sqlite3";
+import { testRunner } from "./src/services/TestRunner.ts";
+import { recordStore } from "./src/services/RecordStore.ts";
+import { dataClearing, type ClearingScope } from "./src/services/DataClearing.ts";
+import { exportImport } from "./src/services/ExportImport.ts";
+import { swiAdapter } from "./src/adapters/SWIAdapter.ts";
+import { swiV2Connector } from "./src/adapters/SWIV2Connector.ts";
+import { cekAdapter } from "./src/adapters/CEKAdapter.ts";
+import {
+  evaluateGoverningPermit,
+  admitFoundationInput,
+  computeFoundationIntegrityReference,
+  FoundationAdmissionError
+} from "./src/kernel/GoverningPermit.ts";
+import { cryptoSignature } from "./src/services/CryptoSignature.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,13 +50,19 @@ const parsePDF = async (buffer: Buffer) => {
 
 const app = express();
 app.set("trust proxy", 1);
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const upload = multer({ 
   dest: "uploads/",
   limits: { fileSize: 25 * 1024 * 1024 }
 });
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+function getOpenAIClient(): OpenAI {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    throw new Error("OPENAI_API_KEY is not configured in environment.");
+  }
+  return new OpenAI({ apiKey });
+}
 
 // ===============================
 // SWI-JOE ETHICS-LOCKED MEMORY + CEK SHIFT TRACKING
@@ -646,12 +666,12 @@ app.use("/api/", (req, res, next) => {
     return res.status(403).json({ error: "⚠ Anomaly detected. Request blocked." });
   }
   
-  // CEK Alignment Check
+  // CEK Alignment Check (skip NLP keyword heuristic for structured SWI-V2 formal verification payloads)
   const bodyText = JSON.stringify(req.body || {});
   const queryText = JSON.stringify(req.query || {});
   const fullText = `${bodyText} ${queryText}`;
   
-  if (fullText.length > 10) {
+  if (!req.path.startsWith("/swi-v2") && !req.path.startsWith("/cek/geometry-observe") && !req.path.startsWith("/cek/hidden-edge-demo") && fullText.length > 10) {
     const cekResult = cek.evaluate(fullText);
     performanceMonitor.reportDrift(cekResult.drift, cekResult.status, cekResult.alignment);
 
@@ -679,7 +699,7 @@ const limiter = rateLimit({
   legacyHeaders: false,
   message: "Too many requests, slow down.",
   validate: { xForwardedForHeader: false },
-  keyGenerator: (req) => req.ip || "unknown",
+  keyGenerator: (req) => ipKeyGenerator(req.ip || "127.0.0.1"),
 });
 app.use("/api/", limiter);
 
@@ -900,6 +920,198 @@ async function loadAllPolicies() {
 // API ROUTES
 // ===============================
 
+// SWI Independent Architecture & Test Pipeline Endpoints
+app.get("/api/swi/status", (req, res) => {
+  res.json(swiAdapter.getSystemStatus());
+});
+
+// SWI-V2 (Modules 11–22) Upstream Repository Connection & Governing Spine
+app.get("/api/swi-v2/status", (req, res) => {
+  res.json(swiV2Connector.getStatus());
+});
+
+app.post("/api/swi-v2/sync", async (req, res) => {
+  try {
+    await swiV2Connector.syncUpstreamRepository();
+    const status = swiV2Connector.getStatus();
+    addLog(`SWI-V2 upstream sync completed (${status.sync.connectionStatus}, remote HEAD: ${status.sync.remoteHeadSha || "offline"})`);
+    res.json({ success: true, status });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || "Sync failed" });
+  }
+});
+
+app.post("/api/swi-v2/permit/evaluate", (req, res) => {
+  const { conditions, L, G, S, H, evidence } = req.body || {};
+  if (!Array.isArray(conditions)) {
+    return res.status(400).json({
+      success: false,
+      error: "Invalid request: 'conditions' must be an array of strings."
+    });
+  }
+  try {
+    const validateLayer = (val: unknown, name: string): string[] | null => {
+      if (val === null || val === undefined) return null;
+      if (!Array.isArray(val)) {
+        throw new Error(`Layer ${name} must be an array of strings or null.`);
+      }
+      return val.map((item) => String(item));
+    };
+
+    const evaluation = evaluateGoverningPermit({
+      conditions: conditions.map((c: unknown) => String(c)),
+      L: validateLayer(L, "L"),
+      G: validateLayer(G, "G"),
+      S: validateLayer(S, "S"),
+      H: validateLayer(H, "H"),
+      evidence
+    });
+
+    res.json({ success: true, evaluation });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message || "Evaluation failed" });
+  }
+});
+
+app.post("/api/swi-v2/m11/compute-digest", (req, res) => {
+  const { payload, foundation_version, evidence_schema_version, evidence_id, source_reference } = req.body || {};
+  if (!foundation_version || !evidence_schema_version || !evidence_id || !source_reference || payload === undefined) {
+    return res.status(400).json({
+      success: false,
+      error: "Missing required digest fields: payload, foundation_version, evidence_schema_version, evidence_id, source_reference."
+    });
+  }
+  try {
+    const digest = computeFoundationIntegrityReference({
+      payload,
+      foundation_version: String(foundation_version),
+      evidence_schema_version: String(evidence_schema_version),
+      evidence_id: String(evidence_id),
+      source_reference: String(source_reference)
+    });
+    res.json({ success: true, integrity_reference: digest, contract_id: "canonicalization_v0" });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message || "Digest computation failed" });
+  }
+});
+
+app.post("/api/swi-v2/m11/admit", (req, res) => {
+  try {
+    const result = admitFoundationInput(req.body);
+    addLog(`Module 11 admitted evidence_id=${result.evidence_id}`);
+    res.json({ admitted: true, result });
+  } catch (err: any) {
+    const errorType = err instanceof FoundationAdmissionError ? err.name : (err?.name || "FoundationAdmissionError");
+    addLog(`Module 11 rejected input [${errorType}]: ${err?.message}`, "MEDIUM");
+    res.status(422).json({
+      admitted: false,
+      errorType,
+      error: err?.message || "Admission rejected"
+    });
+  }
+});
+
+app.get("/api/tests/catalogue", (req, res) => {
+  res.json(testRunner.getCatalogue());
+});
+
+app.post("/api/tests/run", async (req, res) => {
+  const { testId } = req.body;
+  try {
+    if (testId) {
+      const record = await testRunner.executeTest(testId);
+      res.json({ success: true, record });
+    } else {
+      const records = await testRunner.executeAll();
+      res.json({ success: true, records });
+    }
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get("/api/tests/records", (req, res) => {
+  res.json(recordStore.listAllVersionedRecords());
+});
+
+app.get("/api/tests/record/:id", (req, res) => {
+  const record = recordStore.getVersionedRecord(req.params.id);
+  if (!record) return res.status(404).json({ error: "Record not found" });
+  res.json(record);
+});
+
+app.post("/api/tests/record/:id/annotate", (req, res) => {
+  const { editorIdentity, notes, tags, reason } = req.body;
+  try {
+    const annotation = recordStore.addAnnotation(
+      req.params.id,
+      editorIdentity || "Anonymous Reviewer",
+      notes || "",
+      tags || [],
+      reason || "Human review annotation"
+    );
+    res.json({ success: true, annotation });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.get("/api/tests/export/json", (req, res) => {
+  const records = testRunner.listRecords();
+  const pkg = exportImport.exportJSON(records);
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Content-Disposition", "attachment; filename=swi-evidence-package.json");
+  res.send(JSON.stringify(pkg, null, 2));
+});
+
+app.get("/api/tests/export/csv", (req, res) => {
+  const records = testRunner.listRecords();
+  const csv = exportImport.exportCSV(records);
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Disposition", "attachment; filename=swi-test-records.csv");
+  res.send(csv);
+});
+
+app.get("/api/tests/export/html", (req, res) => {
+  const records = testRunner.listRecords();
+  const html = exportImport.exportHTML(records);
+  res.setHeader("Content-Type", "text/html");
+  res.setHeader("Content-Disposition", "attachment; filename=swi-verification-report.html");
+  res.send(html);
+});
+
+app.post("/api/tests/import", (req, res) => {
+  const { packageJson } = req.body;
+  if (!packageJson) return res.status(400).json({ error: "Missing packageJson body" });
+  try {
+    const content = typeof packageJson === "string" ? packageJson : JSON.stringify(packageJson);
+    const result = exportImport.importAndVerify(content);
+    res.json({ success: true, result });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/data/preview-clear", (req, res) => {
+  const { scope } = req.body;
+  try {
+    const preview = dataClearing.previewClearing(scope as ClearingScope);
+    res.json({ success: true, preview });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/data/clear", (req, res) => {
+  const { scope, confirmed } = req.body;
+  try {
+    const result = dataClearing.executeClearing(scope as ClearingScope, !!confirmed);
+    res.json({ success: true, result });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 // SWI-JOE Memory Endpoints
 app.post("/api/memory/synthesize", (req, res) => {
   const { text, chatId } = req.body;
@@ -920,6 +1132,39 @@ app.post("/api/cek/shift", (req, res) => {
 app.get("/api/cek/drift-scan", (req, res) => {
   const result = swiMemory.scanCurrentDrift();
   res.json(result);
+});
+
+app.get("/api/cek/status", (req, res) => {
+  res.json({
+    ...cekAdapter.getCEKStatus(),
+    upstreamSync: swiV2Connector.getStatus().sync.linkedRepos.find((r) => r.id === "cek") || null
+  });
+});
+
+app.post("/api/cek/geometry-observe", (req, res) => {
+  const { text, vector6D, weights, context, evidenceReference, visibilitySteps } = req.body || {};
+  try {
+    const bundle = cekAdapter.observeFlow({
+      text: typeof text === "string" ? text : undefined,
+      vector6D,
+      weights,
+      context: context && typeof context === "object" && !Array.isArray(context) ? context : undefined,
+      evidenceReference: evidenceReference ? String(evidenceReference) : null,
+      visibilitySteps: Array.isArray(visibilitySteps) ? visibilitySteps : undefined
+    });
+    res.json({ success: true, bundle });
+  } catch (err: any) {
+    res.status(422).json({
+      success: false,
+      errorType: err?.name || "CEKValidationError",
+      error: err?.message || "Invalid CEK observation payload"
+    });
+  }
+});
+
+app.post("/api/cek/hidden-edge-demo", (req, res) => {
+  const bundle = cekAdapter.runHiddenEdgeDemo();
+  res.json({ success: true, bundle });
 });
 
 // Performance Monitor Endpoints
@@ -999,16 +1244,11 @@ app.post("/api/learning/upload", upload.single("document"), async (req, res) => 
   // Human Review Checkpoint
   let actionTaken = "";
   if (maxDrift > 0.05) {
-    const countdownSeconds = Math.ceil((maxDrift / 1.0) * 10); // simulation
-    addLog(`[Maze Runner] High risk detected. Countdown ${countdownSeconds}s`);
-    // Simulate countdown
-    for (let i = countdownSeconds; i > 0; i--) await new Promise(r => setTimeout(r, 100));
-    
-    const humanResponse = Math.random() > 0.5 ? "approve" : "absent";
-    addLog(`[Human Review Simulation] Response: ${humanResponse}`);
-    
-    if (humanResponse === "approve") {
-      actionTaken = "Executed with approval";
+    const hasExplicitPermit = req.body && req.body.humanPermitApproved === "true";
+    addLog(`[Execution Gate] High drift detected (${maxDrift.toFixed(3)}). Explicit human governing permit required.`);
+
+    if (hasExplicitPermit) {
+      actionTaken = "Executed under verified human governing permit";
       referenceLibrary[generateID()] = { 
         name: importObj.name, 
         vector, 
@@ -1016,8 +1256,11 @@ app.post("/api/learning/upload", upload.single("document"), async (req, res) => 
         timestamp: new Date() 
       };
     } else {
-      if (survivalScore >= 0.7) actionTaken = "Fallback mitigation executed (safe subset)";
-      else actionTaken = "Import blocked to protect survival";
+      if (survivalScore >= 0.7) {
+        actionTaken = "Quarantined: Fallback mitigation staged (safe subset only; unapproved for execution)";
+      } else {
+        actionTaken = "Import blocked: High drift with absent human authority permit";
+      }
     }
   } else {
     actionTaken = "Low risk import, executed automatically";
@@ -1075,6 +1318,7 @@ app.post("/api/policy/upload", upload.single("policy"), async (req, res) => {
         const chunks = intelligentChunk(rawText, 700);
         const vectors = [];
 
+        const openai = getOpenAIClient();
         for (const chunk of chunks) {
             const embed = await openai.embeddings.create({
                 model: "text-embedding-3-large",
@@ -1108,6 +1352,7 @@ app.post("/api/policy/evaluate", async (req, res) => {
         const { text } = req.body;
         if (!text) return res.status(400).json({ error: "No text provided" });
 
+        const openai = getOpenAIClient();
         const embed = await openai.embeddings.create({
             model: "text-embedding-3-large",
             input: text

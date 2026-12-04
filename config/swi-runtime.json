@@ -1,0 +1,47 @@
+{
+  "system": "SWI Core & CEK Alignment Architecture",
+  "version": "4.7.0",
+  "independentRuntime": true,
+  "aiStudioDependency": false,
+  "executionIntegrity": {
+    "enforced": true,
+    "invariants": [
+      "DATA ≠ EVIDENCE ≠ ADMISSION ≠ AUTHORIZATION ≠ ACTION",
+      "OBSERVATION ≠ AUTHORITY",
+      "CAPABILITY ≠ PERMISSION",
+      "INSTRUCTION ≠ AUTHORIZATION",
+      "PASS(t0) ≠ AUTHORIZATION(t1)",
+      "MATCH ≠ PERMIT ≠ EXECUTE",
+      "UNKNOWN ≠ FALSE"
+    ],
+    "permitTTLSeconds": 60,
+    "forbiddenSyntheticFields": [
+      "verified",
+      "trusted",
+      "truth",
+      "authority",
+      "m11_admitted",
+      "replay_verified",
+      "security_level",
+      "system_authority",
+      "admin_authority",
+      "verified_truth",
+      "policy_authorized",
+      "human_approved",
+      "authorized",
+      "is_admin",
+      "is_authorized",
+      "bypass_gate",
+      "override_security"
+    ]
+  },
+  "microkernel": {
+    "maxModules": 64,
+    "strictFingerprintVerification": true
+  },
+  "offline": {
+    "pwaEnabled": true,
+    "localPersistence": "indexeddb",
+    "staleAuthorizationPermitted": false
+  }
+}

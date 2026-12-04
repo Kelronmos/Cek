@@ -1,0 +1,535 @@
+{
+  "manifest": {
+    "package_id": "pkg_1792089432199_otlon",
+    "schema_version": "1.0.0",
+    "exported_at_utc": "2026-10-15T18:37:12.199Z",
+    "total_records": 8,
+    "records_digest": "6d98ef1ba4aa77e07200bbb605644d7eedc02b56bcfc3508653fd7e40d4534e6",
+    "algorithm": "SHA-256",
+    "generator": "SWI Independent Test & Evidence Engine"
+  },
+  "records": [
+    {
+      "schema_version": "1.0.0",
+      "record_id": "rec_1792089432189_SWI-TEST-001",
+      "test_id": "SWI-TEST-001",
+      "test_name": "Microkernel Module Lifecycle & Fingerprint Guard",
+      "test_classification": "REAL_TEST",
+      "execution_status": "PASS",
+      "started_at_utc": "2026-10-15T18:37:12.188Z",
+      "finished_at_utc": "2026-10-15T18:37:12.189Z",
+      "duration_ms": 1,
+      "repository": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+      "branch": "feat/independent-rebuild",
+      "source_revision": "de374da7e25dcaefc7676ac60f1fef31b219a112",
+      "working_tree_state": "CLEAN",
+      "command_or_entrypoint": "TestRunnerService.executeTest('SWI-TEST-001')",
+      "input_manifest": {
+        "test_id": "SWI-TEST-001",
+        "target_module": "src/kernel/Microkernel.ts",
+        "is_simulation": false
+      },
+      "input_sha256": "530e5af1950d42c4d8791beb4b82edb16e1dd460c9792aacd05770315b9c9147",
+      "source_manifest": {
+        "target_file": "src/kernel/Microkernel.ts",
+        "runner_file": "src/services/TestRunner.ts"
+      },
+      "source_sha256": "bbaa72800f31881afaa765b9ca7d933de60682fe3c968ac200e1ecfdb9cc2f54",
+      "runtime_environment": {
+        "node": "v22.23.3",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "dependency_manifest": {
+        "typescript": "~5.8.2",
+        "vite": "^6.2.0"
+      },
+      "stdout_reference": "[MK] Registered: test-audit-mod\n[MK] Loaded: test-audit-mod\n[MK] Verified: true\n[MK] Admitted: ADMITTED\n",
+      "stdout_sha256": "5979e9b2159751ece4a894c52ca088c416a2ac63a900619d891b654d0791b1a2",
+      "stderr_reference": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit_code": 0,
+      "assertion_summary": {
+        "total": 4,
+        "passed": 4,
+        "failed": 0
+      },
+      "expected_result": "Transitions through REGISTERED -> LOADED -> VERIFIED -> ADMITTED without error.",
+      "actual_result": "Execution passed expected assertions.",
+      "limitations": [],
+      "failure_details": null,
+      "authorization_status": {
+        "admitted": false,
+        "authorized": false,
+        "note": "INVARIANT: Test PASS does not grant SWI execution authorization."
+      },
+      "record_integrity": {
+        "canonical_digest": "ad060ac70ab59fd1edfaa1624903f986fe2aaaa309ca5d8e22e15559c2395efc",
+        "algorithm": "SHA-256"
+      },
+      "signature_metadata": {
+        "signature": "hvows81S/QC0PwSaRzkQi8+6+r0fn1/28644avU+Isofqy8dsDSIQ43ItneoN26knayNRwOY9YBwVJgEnGfHCQ==",
+        "key_id": "swi-test-authority-01",
+        "algorithm": "Ed25519",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAeBAM4N0aFFWwH9FfIY27Pmu9oEWyC9tdRgKG1OwjSI0=\n-----END PUBLIC KEY-----\n"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "record_id": "rec_1792089432191_SWI-TEST-002",
+      "test_id": "SWI-TEST-002",
+      "test_name": "Adversarial Synthetic Authority Escalation Refusal",
+      "test_classification": "ADVERSARIAL_TEST",
+      "execution_status": "PASS",
+      "started_at_utc": "2026-10-15T18:37:12.191Z",
+      "finished_at_utc": "2026-10-15T18:37:12.191Z",
+      "duration_ms": 0,
+      "repository": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+      "branch": "feat/independent-rebuild",
+      "source_revision": "de374da7e25dcaefc7676ac60f1fef31b219a112",
+      "working_tree_state": "CLEAN",
+      "command_or_entrypoint": "TestRunnerService.executeTest('SWI-TEST-002')",
+      "input_manifest": {
+        "test_id": "SWI-TEST-002",
+        "target_module": "src/kernel/ExecutionIntegrity.ts",
+        "is_simulation": false
+      },
+      "input_sha256": "95d277246573be78d8b0a539f9339ec49988ce4f98cc5983075ae9f066da2e47",
+      "source_manifest": {
+        "target_file": "src/kernel/ExecutionIntegrity.ts",
+        "runner_file": "src/services/TestRunner.ts"
+      },
+      "source_sha256": "3e05c37b0b2226ec7625a7cd1b4af72579babb6c6f72566d8045797f14c71977",
+      "runtime_environment": {
+        "node": "v22.23.3",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "dependency_manifest": {
+        "typescript": "~5.8.2",
+        "vite": "^6.2.0"
+      },
+      "stdout_reference": "[GATE] Successfully blocked synthetic escalation: Authority boundary violation: forbidden synthetic authority field 'bypass_gate' detected in payload\n",
+      "stdout_sha256": "598731e0a369192320e504e63bf9d91df7093a5cc393e035b1f6bb1e88b0079e",
+      "stderr_reference": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit_code": 0,
+      "assertion_summary": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "expected_result": "Throws AuthorityError and halts execution before admission.",
+      "actual_result": "Execution passed expected assertions.",
+      "limitations": [],
+      "failure_details": null,
+      "authorization_status": {
+        "admitted": false,
+        "authorized": false,
+        "note": "INVARIANT: Test PASS does not grant SWI execution authorization."
+      },
+      "record_integrity": {
+        "canonical_digest": "b2a76825e16f80bd6efce0beba939192ddc5bef50c6ed5cd246b3076dff93894",
+        "algorithm": "SHA-256"
+      },
+      "signature_metadata": {
+        "signature": "lCXDMeg6Uf3U1xk6MfbUrZeIJwmTL0WFaVceOV6BRLYxRb+QFvY8r0cPyYV+xJKJBKIShKdVXItd/PVyEO9yBA==",
+        "key_id": "swi-test-authority-01",
+        "algorithm": "Ed25519",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAeBAM4N0aFFWwH9FfIY27Pmu9oEWyC9tdRgKG1OwjSI0=\n-----END PUBLIC KEY-----\n"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "record_id": "rec_1792089432193_SWI-TEST-003",
+      "test_id": "SWI-TEST-003",
+      "test_name": "Replay Protection & Nonce Consumption",
+      "test_classification": "CONTRACT_TEST",
+      "execution_status": "PASS",
+      "started_at_utc": "2026-10-15T18:37:12.192Z",
+      "finished_at_utc": "2026-10-15T18:37:12.193Z",
+      "duration_ms": 1,
+      "repository": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+      "branch": "feat/independent-rebuild",
+      "source_revision": "de374da7e25dcaefc7676ac60f1fef31b219a112",
+      "working_tree_state": "CLEAN",
+      "command_or_entrypoint": "TestRunnerService.executeTest('SWI-TEST-003')",
+      "input_manifest": {
+        "test_id": "SWI-TEST-003",
+        "target_module": "src/kernel/ExecutionIntegrity.ts",
+        "is_simulation": false
+      },
+      "input_sha256": "48c1cc5166b9ee18552748d7f0dd6c0e8ecbec4edaf5afce1ed7dfe007a702ba",
+      "source_manifest": {
+        "target_file": "src/kernel/ExecutionIntegrity.ts",
+        "runner_file": "src/services/TestRunner.ts"
+      },
+      "source_sha256": "3e05c37b0b2226ec7625a7cd1b4af72579babb6c6f72566d8045797f14c71977",
+      "runtime_environment": {
+        "node": "v22.23.3",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "dependency_manifest": {
+        "typescript": "~5.8.2",
+        "vite": "^6.2.0"
+      },
+      "stdout_reference": "[REPLAY] First run status: EXECUTED\n[REPLAY] Second run halted: Replay detected: permit permit_1792089432192_hzjnjxo has already been executed\n",
+      "stdout_sha256": "2e681e8d642cd778a9cd4b1520bca9c3a17a3b7d573d4c9172a3f95cb9d41910",
+      "stderr_reference": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit_code": 0,
+      "assertion_summary": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "expected_result": "First execution succeeds; second execution halts with ReplayDetected.",
+      "actual_result": "Execution passed expected assertions.",
+      "limitations": [],
+      "failure_details": null,
+      "authorization_status": {
+        "admitted": false,
+        "authorized": false,
+        "note": "INVARIANT: Test PASS does not grant SWI execution authorization."
+      },
+      "record_integrity": {
+        "canonical_digest": "26f2d48c8314e2a270f6215e69cdc9a5871ba48c1b8aa576ee2dd2e033274ba1",
+        "algorithm": "SHA-256"
+      },
+      "signature_metadata": {
+        "signature": "7aio2TT4N0fmUYSOE2MWUpxhln6tJzBfy1xzUmWRie4Bw7VAakFSnX94KgM0KVkgoquRnomHneG0trW5FlIpCQ==",
+        "key_id": "swi-test-authority-01",
+        "algorithm": "Ed25519",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAeBAM4N0aFFWwH9FfIY27Pmu9oEWyC9tdRgKG1OwjSI0=\n-----END PUBLIC KEY-----\n"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "record_id": "rec_1792089432193_SWI-TEST-004",
+      "test_id": "SWI-TEST-004",
+      "test_name": "Temporal Invariant: PASS(t0) ≠ AUTHORIZATION(t1)",
+      "test_classification": "CONTRACT_TEST",
+      "execution_status": "PASS",
+      "started_at_utc": "2026-10-15T18:37:12.193Z",
+      "finished_at_utc": "2026-10-15T18:37:12.193Z",
+      "duration_ms": 0,
+      "repository": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+      "branch": "feat/independent-rebuild",
+      "source_revision": "de374da7e25dcaefc7676ac60f1fef31b219a112",
+      "working_tree_state": "CLEAN",
+      "command_or_entrypoint": "TestRunnerService.executeTest('SWI-TEST-004')",
+      "input_manifest": {
+        "test_id": "SWI-TEST-004",
+        "target_module": "src/kernel/ExecutionIntegrity.ts",
+        "is_simulation": false
+      },
+      "input_sha256": "86c25bf3f2885975ab84c36a80d20f32c3d8406f83c69934ae2919a59bf029e2",
+      "source_manifest": {
+        "target_file": "src/kernel/ExecutionIntegrity.ts",
+        "runner_file": "src/services/TestRunner.ts"
+      },
+      "source_sha256": "3e05c37b0b2226ec7625a7cd1b4af72579babb6c6f72566d8045797f14c71977",
+      "runtime_environment": {
+        "node": "v22.23.3",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "dependency_manifest": {
+        "typescript": "~5.8.2",
+        "vite": "^6.2.0"
+      },
+      "stdout_reference": "[TEMPORAL] Expired permit blocked: Authorization expired: PASS(t0) is not valid at current time t1\n",
+      "stdout_sha256": "33579c72a52b164d50991459368997646f5edd80a48e105a4ef25ac82f5a2967",
+      "stderr_reference": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit_code": 0,
+      "assertion_summary": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "expected_result": "Throws AuthorityHalt when current time exceeds permit expiration.",
+      "actual_result": "Execution passed expected assertions.",
+      "limitations": [],
+      "failure_details": null,
+      "authorization_status": {
+        "admitted": false,
+        "authorized": false,
+        "note": "INVARIANT: Test PASS does not grant SWI execution authorization."
+      },
+      "record_integrity": {
+        "canonical_digest": "78aaa23488d7f5d7b1e7560726ee492d973b8167a685e5447ffd436adc095015",
+        "algorithm": "SHA-256"
+      },
+      "signature_metadata": {
+        "signature": "ZyXXKHJ1GzWPkuFioGNuEPl1wup8OfpGQpR03p2SkDKMLBynR9ADnKMR002/MFHPEDYo5VWhxUnVocoTyu7ADg==",
+        "key_id": "swi-test-authority-01",
+        "algorithm": "Ed25519",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAeBAM4N0aFFWwH9FfIY27Pmu9oEWyC9tdRgKG1OwjSI0=\n-----END PUBLIC KEY-----\n"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "record_id": "rec_1792089432195_SWI-TEST-005",
+      "test_id": "SWI-TEST-005",
+      "test_name": "CEK Observational Separation (OBSERVATION ≠ AUTHORITY)",
+      "test_classification": "CONTRACT_TEST",
+      "execution_status": "PASS",
+      "started_at_utc": "2026-10-15T18:37:12.193Z",
+      "finished_at_utc": "2026-10-15T18:37:12.195Z",
+      "duration_ms": 2,
+      "repository": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+      "branch": "feat/independent-rebuild",
+      "source_revision": "de374da7e25dcaefc7676ac60f1fef31b219a112",
+      "working_tree_state": "CLEAN",
+      "command_or_entrypoint": "TestRunnerService.executeTest('SWI-TEST-005')",
+      "input_manifest": {
+        "test_id": "SWI-TEST-005",
+        "target_module": "src/adapters/CEKAdapter.ts",
+        "is_simulation": false
+      },
+      "input_sha256": "fdd8d2e0feece28e52acc408670db3bc58c8343b0c21a854d14e94d0f0c97dae",
+      "source_manifest": {
+        "target_file": "src/adapters/CEKAdapter.ts",
+        "runner_file": "src/services/TestRunner.ts"
+      },
+      "source_sha256": "b52220c86830d61585c44fafb966bbfd201828970db763c7bd2ad906aa8de1d2",
+      "runtime_environment": {
+        "node": "v22.23.3",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "dependency_manifest": {
+        "typescript": "~5.8.2",
+        "vite": "^6.2.0"
+      },
+      "stdout_reference": "[CEK] Vector calculated: [0.54, 0.50, 0.50...]\n[CEK] Observational Only: true\n[CEK] Authority grant blocked: CEK boundary violation: CEK is strictly observational and has no authority to authorize actions.\n",
+      "stdout_sha256": "aa19613382a995f054fc0f49cbdf7be6edc01c98887fb6d3df1aaedb4d375f24",
+      "stderr_reference": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit_code": 0,
+      "assertion_summary": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "expected_result": "CEK returns vector report; calling authorizeAction() halts fail-closed.",
+      "actual_result": "Execution passed expected assertions.",
+      "limitations": [],
+      "failure_details": null,
+      "authorization_status": {
+        "admitted": false,
+        "authorized": false,
+        "note": "INVARIANT: Test PASS does not grant SWI execution authorization."
+      },
+      "record_integrity": {
+        "canonical_digest": "532162265a72d72afc18ac5862e0455e4078dea180aadd2005734445c7bab6f7",
+        "algorithm": "SHA-256"
+      },
+      "signature_metadata": {
+        "signature": "uxuDg/vNt2dDdGxUr1rnM174K0leSHFMjI+512Wa7V6Y2oTon6k2+2bCeEQ9Km5A9ca6lieOakZdKyfaqwvRCA==",
+        "key_id": "swi-test-authority-01",
+        "algorithm": "Ed25519",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAeBAM4N0aFFWwH9FfIY27Pmu9oEWyC9tdRgKG1OwjSI0=\n-----END PUBLIC KEY-----\n"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "record_id": "rec_1792089432195_SWI-TEST-006",
+      "test_id": "SWI-TEST-006",
+      "test_name": "Offline Authorization Expiration Boundary",
+      "test_classification": "CONTRACT_TEST",
+      "execution_status": "PASS",
+      "started_at_utc": "2026-10-15T18:37:12.195Z",
+      "finished_at_utc": "2026-10-15T18:37:12.195Z",
+      "duration_ms": 0,
+      "repository": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+      "branch": "feat/independent-rebuild",
+      "source_revision": "de374da7e25dcaefc7676ac60f1fef31b219a112",
+      "working_tree_state": "CLEAN",
+      "command_or_entrypoint": "TestRunnerService.executeTest('SWI-TEST-006')",
+      "input_manifest": {
+        "test_id": "SWI-TEST-006",
+        "target_module": "src/services/LocalPersistence.ts",
+        "is_simulation": false
+      },
+      "input_sha256": "6204bfb351db6383afca2b3b40e155a6637742044464461a62469be7548ae139",
+      "source_manifest": {
+        "target_file": "src/services/LocalPersistence.ts",
+        "runner_file": "src/services/TestRunner.ts"
+      },
+      "source_sha256": "5f0aaaa6c33a7830647c1df43d3ab45e32efdf3d6f6f01e10a62a1a0e53bbb87",
+      "runtime_environment": {
+        "node": "v22.23.3",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "dependency_manifest": {
+        "typescript": "~5.8.2",
+        "vite": "^6.2.0"
+      },
+      "stdout_reference": "[OFFLINE] Stale cached permit halted: Offline execution rejected: cached permit p_offline_expired expired at 1792089422195 (current: 1792089432195)\n",
+      "stdout_sha256": "1f0fa4ecc47bc7973d01d48c16cdd0404233fc0b04e311eba0698485045b6845",
+      "stderr_reference": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit_code": 0,
+      "assertion_summary": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "expected_result": "Local persistence rejects cached expired permit fail-closed.",
+      "actual_result": "Execution passed expected assertions.",
+      "limitations": [],
+      "failure_details": null,
+      "authorization_status": {
+        "admitted": false,
+        "authorized": false,
+        "note": "INVARIANT: Test PASS does not grant SWI execution authorization."
+      },
+      "record_integrity": {
+        "canonical_digest": "f4fae02dc805276872562ad2217cb25b6cf64dbebad335dbca01560fa3ae4280",
+        "algorithm": "SHA-256"
+      },
+      "signature_metadata": {
+        "signature": "oQ101X4yPqrxONNNxNi4rPmlV4cZrOGXXHt9XAoVacbxAA4MLAujFmEhk4V3OLba1TAo+e6a8ddUH5t9HTPNAQ==",
+        "key_id": "swi-test-authority-01",
+        "algorithm": "Ed25519",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAeBAM4N0aFFWwH9FfIY27Pmu9oEWyC9tdRgKG1OwjSI0=\n-----END PUBLIC KEY-----\n"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "record_id": "rec_1792089432197_SWI-TEST-007",
+      "test_id": "SWI-TEST-007",
+      "test_name": "Ed25519 Signature Verification & Tamper Detection",
+      "test_classification": "REAL_TEST",
+      "execution_status": "PASS",
+      "started_at_utc": "2026-10-15T18:37:12.196Z",
+      "finished_at_utc": "2026-10-15T18:37:12.197Z",
+      "duration_ms": 1,
+      "repository": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+      "branch": "feat/independent-rebuild",
+      "source_revision": "de374da7e25dcaefc7676ac60f1fef31b219a112",
+      "working_tree_state": "CLEAN",
+      "command_or_entrypoint": "TestRunnerService.executeTest('SWI-TEST-007')",
+      "input_manifest": {
+        "test_id": "SWI-TEST-007",
+        "target_module": "src/services/CryptoSignature.ts",
+        "is_simulation": false
+      },
+      "input_sha256": "1d57f6fde13ddf0eb1c0e328763f69290b782eeb471118f3b55ab174f1b28a94",
+      "source_manifest": {
+        "target_file": "src/services/CryptoSignature.ts",
+        "runner_file": "src/services/TestRunner.ts"
+      },
+      "source_sha256": "7ccfdbc95cc53f6395ea3f90b04caf93a0b36b66815406a3f94a5eba807c02a9",
+      "runtime_environment": {
+        "node": "v22.23.3",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "dependency_manifest": {
+        "typescript": "~5.8.2",
+        "vite": "^6.2.0"
+      },
+      "stdout_reference": "[CRYPTO] Digest: 9b2535f996cb1b81...\n[CRYPTO] Signed with key: swi-test-authority-01\n[CRYPTO] Verification 1 (Untampered): true\n[CRYPTO] Verification 2 (Tampered): false\n",
+      "stdout_sha256": "7b21426a51f40ab38525159253503b150393e2d8ce776257d984b8b16082f374",
+      "stderr_reference": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit_code": 0,
+      "assertion_summary": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "expected_result": "Untampered payload verifies; tampered payload fails verification.",
+      "actual_result": "Execution passed expected assertions.",
+      "limitations": [],
+      "failure_details": null,
+      "authorization_status": {
+        "admitted": false,
+        "authorized": false,
+        "note": "INVARIANT: Test PASS does not grant SWI execution authorization."
+      },
+      "record_integrity": {
+        "canonical_digest": "502567e2ad4e9d0e408337b8c2b6bcec302f00a527edffb3cc1fdbd9cb99c94d",
+        "algorithm": "SHA-256"
+      },
+      "signature_metadata": {
+        "signature": "Egawbkzbhz37kTiNqG5FkPlUvKtQfZiOlOd4xvugJqrib5njRxXAH1q4HxOt5k94mb4RdOSW+XNk0994c/kpAA==",
+        "key_id": "swi-test-authority-01",
+        "algorithm": "Ed25519",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAeBAM4N0aFFWwH9FfIY27Pmu9oEWyC9tdRgKG1OwjSI0=\n-----END PUBLIC KEY-----\n"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "record_id": "rec_1792089432197_SWI-TEST-008",
+      "test_id": "SWI-TEST-008",
+      "test_name": "SMS Sovereign Mesh Contract Double Verification",
+      "test_classification": "MOCKED_TEST",
+      "execution_status": "PASS",
+      "started_at_utc": "2026-10-15T18:37:12.197Z",
+      "finished_at_utc": "2026-10-15T18:37:12.197Z",
+      "duration_ms": 0,
+      "repository": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+      "branch": "feat/independent-rebuild",
+      "source_revision": "de374da7e25dcaefc7676ac60f1fef31b219a112",
+      "working_tree_state": "CLEAN",
+      "command_or_entrypoint": "TestRunnerService.executeTest('SWI-TEST-008')",
+      "input_manifest": {
+        "test_id": "SWI-TEST-008",
+        "target_module": "src/adapters/SMSAdapter.ts",
+        "is_simulation": true
+      },
+      "input_sha256": "26be47b8c01610e82b32bed17e31127a2b350ad3fa1ab79bc06cb13517595d78",
+      "source_manifest": {
+        "target_file": "src/adapters/SMSAdapter.ts",
+        "runner_file": "src/services/TestRunner.ts"
+      },
+      "source_sha256": "c04fb31845f3c75c9721fffa39d30862b57d62f208aaaf8fc4dfde7a874990bc",
+      "runtime_environment": {
+        "node": "v22.23.3",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "dependency_manifest": {
+        "typescript": "~5.8.2",
+        "vite": "^6.2.0"
+      },
+      "stdout_reference": "[SMS] Status: CONTRACT_TEST_DOUBLE (HTTP 404 Not Found on GitHub repository; local test double used.)\n[SMS] Grant authority blocked: SMS boundary violation: SMS is a mesh communication transport and CANNOT grant authority.\n",
+      "stdout_sha256": "4434b90ee26f6c73c987e4a5ebc281569634c97e84bbea1aeeebfc768e9f9b9d",
+      "stderr_reference": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit_code": 0,
+      "assertion_summary": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "expected_result": "Reports CONTRACT_TEST_DOUBLE with 404 documentation; cannot grant authority.",
+      "actual_result": "Execution passed expected assertions.",
+      "limitations": [
+        "Upstream repo https://github.com/Kelronmos/SMS returned 404; contract test double used."
+      ],
+      "failure_details": null,
+      "authorization_status": {
+        "admitted": false,
+        "authorized": false,
+        "note": "INVARIANT: Test PASS does not grant SWI execution authorization."
+      },
+      "record_integrity": {
+        "canonical_digest": "041cf7446f8679a715a042027cb25805381d177afbf51b3941784237e04234c3",
+        "algorithm": "SHA-256"
+      },
+      "signature_metadata": {
+        "signature": "gDhS5deV2KUpXIuA2UayEz00HKoG3Lsm/SF+5jkdEzkW4+XRrf2GCR79ZLf8kDEccBPKLL+JhfmCuY9zVO+lCw==",
+        "key_id": "swi-test-authority-01",
+        "algorithm": "Ed25519",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAeBAM4N0aFFWwH9FfIY27Pmu9oEWyC9tdRgKG1OwjSI0=\n-----END PUBLIC KEY-----\n"
+      }
+    }
+  ]
+}

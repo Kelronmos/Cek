@@ -312,16 +312,18 @@ export class AdvancedCEK {
 
     this._updateHistory(entry);
     
-    // Report to performance monitor
-    fetch('/api/monitor/report', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        drift: entry.drift,
-        status: entry.status,
-        alignment: entry.alignment
-      })
-    }).catch(err => console.error('Failed to report performance metrics:', err));
+    // Report to performance monitor if in browser
+    if (typeof window !== 'undefined') {
+      fetch('/api/monitor/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          drift: entry.drift,
+          status: entry.status,
+          alignment: entry.alignment
+        })
+      }).catch(err => console.error('Failed to report performance metrics:', err));
+    }
 
     return entry;
   }

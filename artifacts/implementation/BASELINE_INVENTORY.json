@@ -1,0 +1,52 @@
+{
+  "inventory_timestamp": "2026-10-15T20:29:00Z",
+  "repository": {
+    "root": "/app/applet",
+    "git_initialized": true,
+    "initial_head": "207f67c00a928e144af5448cbc234f7b15408d0d",
+    "branch": "feat/independent-rebuild",
+    "remotes": {
+      "upstream_v1_target": "https://github.com/Kelronmos/SWI-V1-Module-1-10",
+      "upstream_v1_verified_head": "96f62d18a3fae936eac3e9dd319a2d25a1873801",
+      "upstream_v2_target": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
+      "upstream_v2_verified_head": "de374da7e25dcaefc7676ac60f1fef31b219a112",
+      "cek_repo_status": "404 Not Found (https://github.com/Kelronmos/Cek)",
+      "sms_repo_status": "404 Not Found (https://github.com/Kelronmos/SMS)"
+    },
+    "working_tree_state": "MODIFIED_IN_PROGRESS"
+  },
+  "runtime_environment": {
+    "node_version": "v22.23.3",
+    "package_manager": "npm 10.9.2",
+    "os": "linux",
+    "test_runner": "node:test via tsx",
+    "bundler": "vite 6.4.1",
+    "language": "TypeScript 5.8.2"
+  },
+  "discovered_test_commands": [
+    "npm test",
+    "npm run test:offline",
+    "npm run test:adversarial",
+    "npm run test:all",
+    "npm run lint",
+    "npm run build"
+  ],
+  "persistence_stores": {
+    "client_storage": "IndexedDB / localStorage (swi_* keys) / in-memory cache",
+    "server_storage": "SQLite cek_performance.db, filesystem uploads/, vector_store/, policy_archive/",
+    "classification": {
+      "application_data": ["policy_archive/", "vector_store/"],
+      "test_data": ["tests/fixtures/"],
+      "evidence_records": ["artifacts/implementation/", "reports/"],
+      "source_files": ["src/", "server.ts", "scripts/"],
+      "git_history": [".git/"]
+    }
+  },
+  "simulation_summary": {
+    "total_simulations_identified": 6,
+    "simulations_bypassing_gates": 1,
+    "simulations_in_telemetry_or_alerts": 2,
+    "simulations_in_integrity_service": 2,
+    "simulations_in_ui_pacing": 1
+  }
+}

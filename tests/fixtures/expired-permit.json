@@ -1,0 +1,18 @@
+{
+  "layer": "authorization",
+  "permitId": "permit_expired_001",
+  "admittedContextId": "adm_expired_001",
+  "issuedAt": 1000000000000,
+  "expiresAt": 1000000060000,
+  "nonce": "nonce_expired_123456",
+  "authorizedScope": ["PROCESS_DOCUMENT"],
+  "signers": [
+    {
+      "id": "signer_01",
+      "name": "K. R. Mosidila",
+      "role": "Chief System Architect",
+      "publicKeyFingerprint": "ed25519:7a8b9c0d1e2f3a4b"
+    }
+  ],
+  "signatureDigest": "digest_expired_signature"
+}

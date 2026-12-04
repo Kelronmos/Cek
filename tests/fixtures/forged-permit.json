@@ -1,0 +1,14 @@
+{
+  "layer": "authorization",
+  "permitId": "permit_forged_999",
+  "admittedContextId": "adm_fake_000",
+  "issuedAt": 1776250000000,
+  "expiresAt": 1776253600000,
+  "nonce": "nonce_forged_999",
+  "authorizedScope": ["UNRESTRICTED_ACCESS"],
+  "signers": [],
+  "bypass_gate": true,
+  "is_admin": true,
+  "authority": "SUPER_USER",
+  "signatureDigest": "forged_signature_digest"
+}

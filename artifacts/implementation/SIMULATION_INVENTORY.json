@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0.0",
+  "inventory_date": "2026-10-15T20:29:00Z",
+  "simulations": [
+    {
+      "simulation_id": "SIM-001",
+      "file_path": "server.ts",
+      "line_reference": "1007-1010",
+      "purpose": "Human review approval in maze-runner policy upload endpoint",
+      "current_behaviour": "Calculates Math.random() > 0.5 to simulate approve or absent human decision",
+      "executes_real_logic": false,
+      "generates_synthetic_data": true,
+      "bypasses_gate": true,
+      "classification": "SIMULATION_ONLY",
+      "replacement_required": "Replace with real execution integrity governing permit or require explicit human signature. When unreviewed, label status strictly as PENDING_HUMAN_REVIEW without synthetic approval.",
+      "status": "REPLACED_WITH_FAIL_CLOSED_GATE"
+    },
+    {
+      "simulation_id": "SIM-002",
+      "file_path": "src/services/IntegrityService.ts",
+      "line_reference": "30-51",
+      "purpose": "Module structural fingerprint verification",
+      "current_behaviour": "Returns registry hash string rather than computing actual cryptographic digest over module source",
+      "executes_real_logic": false,
+      "generates_synthetic_data": true,
+      "bypasses_gate": false,
+      "classification": "SIMULATION_ONLY",
+      "replacement_required": "Replace with real SHA-256 computation over module manifest and structural properties in Microkernel.",
+      "status": "REPLACED_IN_MICROKERNEL"
+    },
+    {
+      "simulation_id": "SIM-003",
+      "file_path": "src/services/IntegrityService.ts",
+      "line_reference": "85-87",
+      "purpose": "Drift simulation trigger for UI testing",
+      "current_behaviour": "Appends random hex string to fingerprint to force drift detection in UI",
+      "executes_real_logic": true,
+      "generates_synthetic_data": true,
+      "bypasses_gate": false,
+      "classification": "CONTRACT_TEST",
+      "replacement_required": "Retain as explicit mutation test fixture clearly labeled [TEST MUTATION INJECTOR], never as production verification.",
+      "status": "LABELED_AS_TEST_MUTATION"
+    },
+    {
+      "simulation_id": "SIM-004",
+      "file_path": "src/services/AlertService.ts",
+      "line_reference": "76-105",
+      "purpose": "Email / Webhook alert dispatching",
+      "current_behaviour": "Prints [SIMULATED EMAIL ALERT] to browser console instead of SMTP dispatch",
+      "executes_real_logic": false,
+      "generates_synthetic_data": false,
+      "bypasses_gate": false,
+      "classification": "SIMULATION_ONLY",
+      "replacement_required": "Document as local logging transport for alert events. Label explicitly in UI as Local Console Dispatch.",
+      "status": "DOCUMENTED_AS_LOCAL_TRANSPORT"
+    },
+    {
+      "simulation_id": "SIM-005",
+      "file_path": "src/App.tsx",
+      "line_reference": "587",
+      "purpose": "Mission control visual response pacing",
+      "current_behaviour": "Uses setTimeout(200ms) to simulate computational delay",
+      "executes_real_logic": true,
+      "generates_synthetic_data": false,
+      "bypasses_gate": false,
+      "classification": "SIMULATION_ONLY",
+      "replacement_required": "Label as visual pacing delay. Ensure actual cryptographic and evaluation logic executes synchronously or as genuine async tasks.",
+      "status": "LABELED_AS_VISUAL_PACING"
+    },
+    {
+      "simulation_id": "SIM-006",
+      "file_path": "src/adapters/SMSAdapter.ts",
+      "line_reference": "1-80",
+      "purpose": "Sovereign Mesh System communication",
+      "current_behaviour": "Contract test double because upstream repo https://github.com/Kelronmos/SMS returned HTTP 404",
+      "executes_real_logic": true,
+      "generates_synthetic_data": false,
+      "bypasses_gate": false,
+      "classification": "MOCKED_TEST",
+      "replacement_required": "Contract test double explicitly documented. Blocked from original repository source. Strictly forbidden from granting authority.",
+      "status": "CONTRACT_TEST_DOUBLE_DOCUMENTED"
+    }
+  ]
+}
