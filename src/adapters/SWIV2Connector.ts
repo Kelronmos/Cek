@@ -3,10 +3,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 /**
- * SWI-V2 & Linked Kelronmos Upstream Connector
- * Connects the local SWI application to:
- *   - https://github.com/Kelronmos/SWI-V2-Modules-11-22
+ * Kelronmos/Cek Primary Repository & SWI-V2 Governing Spine Connector
+ * Bound primary repository:
  *   - https://github.com/Kelronmos/Cek
+ * Connected governing & lineage repositories:
+ *   - https://github.com/Kelronmos/SWI-V2-Modules-11-22
  *   - https://github.com/Kelronmos/SWI-V1-Module-1-10
  *
  * Preserves strict provenance & authority boundaries:
@@ -67,6 +68,9 @@ export interface SWIV2SyncSnapshot {
   branchesCount: number | null;
   availableBranches: string[];
   remoteModuleStatusSnippet: string | null;
+  githubTokenConfigured: boolean;
+  githubAuthMode: 'TOKEN_AUTHENTICATED' | 'UNAUTHENTICATED_PUBLIC';
+  rateLimitRemaining: number | null;
   linkedRepos: LinkedRepositorySyncSnapshot[];
   syncedAtUtc: string;
   error?: string;
@@ -113,6 +117,26 @@ function loadStaticManifest(): Omit<SWIV2StatusPayload, 'sync'> {
   return JSON.parse(raw);
 }
 
+export function getConfiguredGitHubToken(): string | undefined {
+  const token = (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '').trim();
+  return token.length > 0 ? token : undefined;
+}
+
+export function buildGitHubApiHeaders(includeAcceptJson: boolean = true): Record<string, string> {
+  const headers: Record<string, string> = {
+    'User-Agent': 'SWI-Core-Connector/1.0'
+  };
+  if (includeAcceptJson) {
+    headers.Accept = 'application/vnd.github+json';
+    headers['X-GitHub-Api-Version'] = '2022-11-28';
+  }
+  const token = getConfiguredGitHubToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
 export class SWIV2Connector {
   private static _instance: SWIV2Connector;
   private manifest: Omit<SWIV2StatusPayload, 'sync'>;
@@ -142,6 +166,7 @@ export class SWIV2Connector {
       syncedAtUtc: new Date().toISOString()
     }));
 
+    const hasToken = Boolean(getConfiguredGitHubToken());
     this.lastSync = {
       connectionStatus: 'OFFLINE_CACHED',
       repositoryUrl: this.manifest.repository.url,
@@ -155,6 +180,9 @@ export class SWIV2Connector {
       branchesCount: null,
       availableBranches: [],
       remoteModuleStatusSnippet: null,
+      githubTokenConfigured: hasToken,
+      githubAuthMode: hasToken ? 'TOKEN_AUTHENTICATED' : 'UNAUTHENTICATED_PUBLIC',
+      rateLimitRemaining: null,
       linkedRepos: initialLinked,
       syncedAtUtc: new Date().toISOString()
     };
@@ -168,12 +196,15 @@ export class SWIV2Connector {
   }
 
   public getStatus(): SWIV2StatusPayload {
+    const hasToken = Boolean(getConfiguredGitHubToken());
     return {
       ...this.manifest,
       linkedRepositories: [...(this.manifest.linkedRepositories || [])],
       productionAuthorized: false,
       sync: {
         ...this.lastSync,
+        githubTokenConfigured: hasToken,
+        githubAuthMode: hasToken ? 'TOKEN_AUTHENTICATED' : 'UNAUTHENTICATED_PUBLIC',
         linkedRepos: this.lastSync.linkedRepos.map((r) => ({ ...r }))
       }
     };
@@ -195,10 +226,7 @@ export class SWIV2Connector {
       const res = await fetch(
         `https://api.github.com/repos/${repo.owner}/${repo.name}/commits/${repo.branch}`,
         {
-          headers: {
-            Accept: 'application/vnd.github+json',
-            'User-Agent': 'SWI-Core-Connector/1.0'
-          },
+          headers: buildGitHubApiHeaders(true),
           signal: controller.signal
         }
       );
@@ -258,18 +286,23 @@ export class SWIV2Connector {
   }
 
   /**
-   * Connects to GitHub API for Kelronmos/SWI-V2-Modules-11-22 and all linked
-   * Kelronmos repositories (including Kelronmos/Cek and Kelronmos/SWI-V1-Module-1-10).
+   * Connects to GitHub API for primary bound repo Kelronmos/Cek and all linked
+   * Kelronmos repositories (Kelronmos/SWI-V2-Modules-11-22 and Kelronmos/SWI-V1-Module-1-10).
    * Falls back safely to OFFLINE_CACHED when network is unreachable.
    */
   public async syncUpstreamRepository(timeoutMs: number = 6000): Promise<SWIV2SyncSnapshot> {
     const { owner, name, branch, url, verifiedHeadSha } = this.manifest.repository;
-    const headers = {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'SWI-Core-Connector/1.0'
-    };
+    const headers = buildGitHubApiHeaders(true);
+    const rawHeaders = buildGitHubApiHeaders(false);
+    const hasToken = Boolean(getConfiguredGitHubToken());
+    const authMode = hasToken ? 'TOKEN_AUTHENTICATED' : 'UNAUTHENTICATED_PUBLIC';
 
     const linkedConfigs = this.manifest.linkedRepositories || [];
+    const swiV2Repo = linkedConfigs.find((r) => r.id === 'swi-v2') || {
+      owner: 'Kelronmos',
+      name: 'SWI-V2-Modules-11-22',
+      branch: 'main'
+    };
 
     try {
       const controller = new AbortController();
@@ -284,14 +317,21 @@ export class SWIV2Connector {
           headers,
           signal: controller.signal
         }),
-        fetch(`https://raw.githubusercontent.com/${owner}/${name}/${branch}/docs/MODULE_STATUS.md`, {
-          headers: { 'User-Agent': 'SWI-Core-Connector/1.0' },
-          signal: controller.signal
-        }),
+        fetch(
+          `https://raw.githubusercontent.com/${swiV2Repo.owner}/${swiV2Repo.name}/${swiV2Repo.branch}/docs/MODULE_STATUS.md`,
+          {
+            headers: rawHeaders,
+            signal: controller.signal
+          }
+        ),
         Promise.all(linkedConfigs.map((repo) => this.syncSingleLinkedRepo(repo, timeoutMs)))
       ]);
 
       clearTimeout(timer);
+
+      const rateLimitHeader = commitRes.headers.get('x-ratelimit-remaining');
+      const parsedRateLimit = rateLimitHeader !== null ? Number(rateLimitHeader) : NaN;
+      const rateLimitRemaining = Number.isFinite(parsedRateLimit) ? parsedRateLimit : null;
 
       if (!commitRes.ok) {
         throw new Error(`GitHub API commit fetch failed: HTTP ${commitRes.status}`);
@@ -331,6 +371,9 @@ export class SWIV2Connector {
         branchesCount: availableBranches.length > 0 ? availableBranches.length : null,
         availableBranches,
         remoteModuleStatusSnippet: moduleStatusSnippet,
+        githubTokenConfigured: hasToken,
+        githubAuthMode: authMode,
+        rateLimitRemaining,
         linkedRepos: linkedResults,
         syncedAtUtc: new Date().toISOString()
       };
@@ -344,6 +387,8 @@ export class SWIV2Connector {
       this.lastSync = {
         ...this.lastSync,
         connectionStatus: 'OFFLINE_CACHED',
+        githubTokenConfigured: hasToken,
+        githubAuthMode: authMode,
         linkedRepos: linkedFallback,
         syncedAtUtc: new Date().toISOString(),
         error: err?.name === 'AbortError' ? 'Upstream sync timed out' : err?.message || 'Network unavailable'

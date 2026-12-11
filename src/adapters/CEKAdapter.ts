@@ -16,7 +16,7 @@ import {
  * CEK Adapter Boundary (Contextual Evaluation Key)
  *
  * Connected upstream repositories (Kelronmos / kelronmosidila@gmail.com):
- *   - https://github.com/Kelronmos/Cek (HEAD a83e91f883f97a911427405624f604e1529ccc1b)
+ *   - https://github.com/Kelronmos/Cek (HEAD d05158af80e63e6f660b71e095c5cff467b6e160)
  *   - https://github.com/Kelronmos/SWI-V2-Modules-11-22 (CEK-GEO-001 & experimental/cek_alignment_monitor)
  *
  * CRITICAL ARCHITECTURAL CONTRACT:
@@ -224,7 +224,7 @@ export class CEKAdapter {
   public getCEKStatus() {
     return {
       sourceRepository: 'https://github.com/Kelronmos/Cek',
-      sourceBaselineSha: 'a83e91f883f97a911427405624f604e1529ccc1b',
+      sourceBaselineSha: 'd05158af80e63e6f660b71e095c5cff467b6e160',
       geometrySpecRepository: 'https://github.com/Kelronmos/SWI-V2-Modules-11-22',
       geometryContract: 'CEK-GEO-001',
       observabilitySpec: 'SWI-CEK-GODSEYE-FLOW-OBSERVABILITY-01',

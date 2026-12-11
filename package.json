@@ -3,12 +3,18 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "homepage": "https://cek.swi-sms.si",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kelronmos/Cek.git"
+  },
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
-    "build": "vite build",
+    "build": "vite build && node scripts/build-hostinger.mjs",
+    "build:hostinger": "vite build && node scripts/build-hostinger.mjs",
     "preview": "vite preview",
-    "clean": "rm -rf dist",
+    "clean": "rm -rf dist public_html",
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test 'tests/**/*.test.ts'",
     "test:offline": "node --import tsx --test 'tests/offline.test.ts'",

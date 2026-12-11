@@ -7,14 +7,23 @@
   },
   "repository": {
     "owner": "Kelronmos",
-    "name": "SWI-V2-Modules-11-22",
-    "url": "https://github.com/Kelronmos/SWI-V2-Modules-11-22",
-    "gitUrl": "https://github.com/Kelronmos/SWI-V2-Modules-11-22.git",
+    "name": "Cek",
+    "url": "https://github.com/Kelronmos/Cek",
+    "gitUrl": "https://github.com/Kelronmos/Cek.git",
     "branch": "main",
-    "verifiedHeadSha": "f41745288385feb4fa542b6d1e4e4062a2eca0a3",
+    "verifiedHeadSha": "d05158af80e63e6f660b71e095c5cff467b6e160",
     "license": "Apache-2.0"
   },
   "linkedRepositories": [
+    {
+      "id": "cek",
+      "owner": "Kelronmos",
+      "name": "Cek",
+      "url": "https://github.com/Kelronmos/Cek",
+      "branch": "main",
+      "verifiedHeadSha": "d05158af80e63e6f660b71e095c5cff467b6e160",
+      "role": "Primary bound repository — CEK Alignment Monitor & Central Ethics Kernel (this app)"
+    },
     {
       "id": "swi-v2",
       "owner": "Kelronmos",
@@ -25,21 +34,12 @@
       "role": "Governing spine, Module 11 admission, CEK-GEO-001 & experimental CEK alignment monitor"
     },
     {
-      "id": "cek",
-      "owner": "Kelronmos",
-      "name": "Cek",
-      "url": "https://github.com/Kelronmos/Cek",
-      "branch": "main",
-      "verifiedHeadSha": "a83e91f883f97a911427405624f604e1529ccc1b",
-      "role": "CEK Alignment Monitor application repository (observational vector & telemetry)"
-    },
-    {
       "id": "swi-v1",
       "owner": "Kelronmos",
       "name": "SWI-V1-Module-1-10",
       "url": "https://github.com/Kelronmos/SWI-V1-Module-1-10",
       "branch": "main",
-      "verifiedHeadSha": "bf06df7ebb2631896b5505f3aecffd3940a45299",
+      "verifiedHeadSha": "610eaabe0d6f69d59466d3e585631eae4247fcb4",
       "role": "SWI V1 foundation modules 00–10 & formation-path status lineage"
     }
   ],

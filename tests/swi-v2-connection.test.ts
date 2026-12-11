@@ -10,7 +10,7 @@ import {
   UnsupportedFoundationVersion,
   IntegrityVerificationError
 } from '../src/kernel/GoverningPermit.ts';
-import { swiV2Connector } from '../src/adapters/SWIV2Connector.ts';
+import { swiV2Connector, buildGitHubApiHeaders } from '../src/adapters/SWIV2Connector.ts';
 import { swiAdapter } from '../src/adapters/SWIAdapter.ts';
 
 test('SWI-V2 Governing Permit: evaluates PERMITTED, UNKNOWN, and REJECTED fail-closed', () => {
@@ -134,20 +134,23 @@ test('SWI-V2 Module 11 Foundation Admission Gate: fail-closed validation and int
   );
 });
 
-test('SWI-V2 Upstream Connector: manifest covers M11–M22, linked Kelronmos repos, and productionAuthorized=false', () => {
+test('SWI-V2 Upstream Connector: binds primary repo to Kelronmos/Cek, covers M11–M22, and productionAuthorized=false', () => {
   const status = swiV2Connector.getStatus();
-  assert.strictEqual(status.repository.url, 'https://github.com/Kelronmos/SWI-V2-Modules-11-22');
+  assert.strictEqual(status.repository.url, 'https://github.com/Kelronmos/Cek');
   assert.strictEqual(status.repository.branch, 'main');
-  assert.strictEqual(status.repository.verifiedHeadSha, 'f41745288385feb4fa542b6d1e4e4062a2eca0a3');
+  assert.strictEqual(status.repository.verifiedHeadSha, 'd05158af80e63e6f660b71e095c5cff467b6e160');
   assert.strictEqual(status.productionAuthorized, false);
   assert.strictEqual(status.modules.length, 12);
 
   const cekRepo = status.linkedRepositories.find((r) => r.id === 'cek');
+  const v2Repo = status.linkedRepositories.find((r) => r.id === 'swi-v2');
   const v1Repo = status.linkedRepositories.find((r) => r.id === 'swi-v1');
   assert.strictEqual(cekRepo?.url, 'https://github.com/Kelronmos/Cek');
-  assert.strictEqual(cekRepo?.verifiedHeadSha, 'a83e91f883f97a911427405624f604e1529ccc1b');
+  assert.strictEqual(cekRepo?.verifiedHeadSha, 'd05158af80e63e6f660b71e095c5cff467b6e160');
+  assert.strictEqual(v2Repo?.url, 'https://github.com/Kelronmos/SWI-V2-Modules-11-22');
+  assert.strictEqual(v2Repo?.verifiedHeadSha, 'f41745288385feb4fa542b6d1e4e4062a2eca0a3');
   assert.strictEqual(v1Repo?.url, 'https://github.com/Kelronmos/SWI-V1-Module-1-10');
-  assert.strictEqual(v1Repo?.verifiedHeadSha, 'bf06df7ebb2631896b5505f3aecffd3940a45299');
+  assert.strictEqual(v1Repo?.verifiedHeadSha, '610eaabe0d6f69d59466d3e585631eae4247fcb4');
 
   const m11 = status.modules.find((m) => m.id === 'M11');
   const m12 = status.modules.find((m) => m.id === 'M12');
@@ -156,10 +159,40 @@ test('SWI-V2 Upstream Connector: manifest covers M11–M22, linked Kelronmos rep
   assert.strictEqual(m12?.status, 'FROZEN / DESIGN PENDING');
   assert.strictEqual(m22?.status, 'BLOCKED / DESIGN PENDING');
 
-  // Verify SWIAdapter embeds the SWI-V2 connection status
+  // Verify SWIAdapter embeds the primary bound repo connection status
   const masterStatus = swiAdapter.getSystemStatus();
-  assert.strictEqual(masterStatus.swiV2Connection.repositoryUrl, 'https://github.com/Kelronmos/SWI-V2-Modules-11-22');
-  assert.strictEqual(masterStatus.swiV2Connection.baselineSha, 'f41745288385feb4fa542b6d1e4e4062a2eca0a3');
+  assert.strictEqual(masterStatus.swiV2Connection.repositoryUrl, 'https://github.com/Kelronmos/Cek');
+  assert.strictEqual(masterStatus.swiV2Connection.baselineSha, 'd05158af80e63e6f660b71e095c5cff467b6e160');
   assert.strictEqual(masterStatus.swiV2Connection.productionAuthorized, false);
   assert.strictEqual(masterStatus.observability.cekSourceRepo, 'https://github.com/Kelronmos/Cek');
+});
+
+test('SWI-V2 GitHub Token Support: attaches Bearer header from GITHUB_TOKEN without exposing token in status payload', () => {
+  const prevGithubToken = process.env.GITHUB_TOKEN;
+  const prevGhToken = process.env.GH_TOKEN;
+
+  try {
+    delete process.env.GITHUB_TOKEN;
+    delete process.env.GH_TOKEN;
+    const publicHeaders = buildGitHubApiHeaders(true);
+    assert.strictEqual(publicHeaders.Authorization, undefined);
+    assert.strictEqual(swiV2Connector.getStatus().sync.githubTokenConfigured, false);
+    assert.strictEqual(swiV2Connector.getStatus().sync.githubAuthMode, 'UNAUTHENTICATED_PUBLIC');
+
+    const fakeToken = 'ghp_test_token_value_do_not_leak';
+    process.env.GITHUB_TOKEN = fakeToken;
+    const authHeaders = buildGitHubApiHeaders(true);
+    assert.strictEqual(authHeaders.Authorization, `Bearer ${fakeToken}`);
+    assert.strictEqual(authHeaders['X-GitHub-Api-Version'], '2022-11-28');
+
+    const status = swiV2Connector.getStatus();
+    assert.strictEqual(status.sync.githubTokenConfigured, true);
+    assert.strictEqual(status.sync.githubAuthMode, 'TOKEN_AUTHENTICATED');
+    assert.strictEqual(JSON.stringify(status).includes(fakeToken), false);
+  } finally {
+    if (prevGithubToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = prevGithubToken;
+    if (prevGhToken === undefined) delete process.env.GH_TOKEN;
+    else process.env.GH_TOKEN = prevGhToken;
+  }
 });

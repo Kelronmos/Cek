@@ -15,8 +15,13 @@ import {
   Play,
   ExternalLink,
   Eye,
-  Link2
+  Link2,
+  Globe,
+  Hammer,
+  Clock
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { ALL_SWI_SMS_NODES } from '../constants/domains';
 
 interface SWIV2ModuleDescriptor {
   id: string;
@@ -59,6 +64,9 @@ interface SWIV2SyncSnapshot {
   branchesCount: number | null;
   availableBranches: string[];
   remoteModuleStatusSnippet: string | null;
+  githubTokenConfigured?: boolean;
+  githubAuthMode?: 'TOKEN_AUTHENTICATED' | 'UNAUTHENTICATED_PUBLIC';
+  rateLimitRemaining?: number | null;
   linkedRepos?: LinkedRepositorySyncSnapshot[];
   syncedAtUtc: string;
   error?: string;
@@ -158,6 +166,69 @@ interface CEKBundle {
   executionPermitted: false;
 }
 
+interface HostingerApiStatus {
+  provider: 'Hostinger';
+  apiBaseUrl: string;
+  hostedDomain: string;
+  rootDomain: string;
+  websiteDomain?: string;
+  tokenConfigured: boolean;
+  accountUsernameConfigured?: boolean;
+  gitAutoDeployConfigured?: boolean;
+  connectionStatus: 'IDLE' | 'ONLINE_VERIFIED' | 'TOKEN_NOT_CONFIGURED' | 'OFFLINE_OR_ERROR';
+  syncedAtUtc: string | null;
+  websites: Array<{ domain: string; isActive?: boolean; vhostType?: string; phpVersion?: string }>;
+  domains: Array<{ domain: string; status?: string; expiresAt?: string }>;
+  dnsZoneDomain: string;
+  dnsRecords: Array<{ name: string; type: string; ttl?: number; records: Array<{ content: string }> }>;
+  error?: string;
+}
+
+interface PipelineStageResult {
+  status: 'PENDING' | 'RUNNING' | 'PASSED' | 'FAILED' | 'SKIPPED' | 'NOT_CONFIGURED';
+  durationMs: number;
+  summary: string;
+}
+
+interface PipelineRunRecord {
+  id: string;
+  trigger: 'github_webhook' | 'upstream_sync' | 'manual';
+  status: 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+  commitSha: string | null;
+  branch: string;
+  commitMessage: string | null;
+  actor: string | null;
+  startedAtUtc: string;
+  finishedAtUtc: string | null;
+  durationMs: number | null;
+  publicHtmlDigest: string | null;
+  publicHtmlChanged: boolean;
+  error?: string;
+  stages: {
+    lint: PipelineStageResult;
+    test: PipelineStageResult;
+    build: PipelineStageResult;
+    hostingerDeploy: PipelineStageResult;
+  };
+}
+
+interface AutoUpdaterStatusPayload {
+  provider: string;
+  websiteDomain: string;
+  isRunning: boolean;
+  queuedPendingRun: boolean;
+  activeRunId: string | null;
+  webhookSecretConfigured: boolean;
+  hostingerDeployConfigured: boolean;
+  githubWorkflowPath: string;
+  lastVerifiedCommitSha: string | null;
+  lastSuccessfulBuildUtc: string | null;
+  publicHtmlDigest: string | null;
+  publicHtmlExists: boolean;
+  totalRuns: number;
+  runs: PipelineRunRecord[];
+}
+
 const REFERENCE_VECTOR = {
   payload: '{"b": 2, "a": 1}',
   foundation_version: '1.0-proposed',
@@ -173,6 +244,13 @@ export default function SWIV2ConnectorUI() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [showRemoteDoc, setShowRemoteDoc] = useState(false);
+  const [hostingerStatus, setHostingerStatus] = useState<HostingerApiStatus | null>(null);
+  const [isSyncingHostinger, setIsSyncingHostinger] = useState(false);
+  const [pipelineStatus, setPipelineStatus] = useState<AutoUpdaterStatusPayload | null>(null);
+  const [pipelineFilter, setPipelineFilter] = useState<'ALL' | 'SUCCEEDED' | 'FAILED'>('ALL');
+  const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
+  const [isTriggeringRebuild, setIsTriggeringRebuild] = useState(false);
+  const [pipelineBannerError, setPipelineBannerError] = useState<string | null>(null);
 
   // Governing Permit evaluator state
   const [conditionsInput, setConditionsInput] = useState('consent_verified, audit_logged');
@@ -212,7 +290,17 @@ export default function SWIV2ConnectorUI() {
 
   useEffect(() => {
     fetchStatus();
+    fetchHostingerStatus();
+    fetchPipelineStatus();
   }, []);
+
+  useEffect(() => {
+    if (!pipelineStatus?.isRunning) return;
+    const timer = setInterval(() => {
+      fetchPipelineStatus();
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [pipelineStatus?.isRunning]);
 
   const fetchStatus = async () => {
     try {
@@ -225,6 +313,75 @@ export default function SWIV2ConnectorUI() {
     }
   };
 
+  const fetchHostingerStatus = async () => {
+    try {
+      const res = await fetch('/api/hostinger/status');
+      if (res.ok) {
+        setHostingerStatus(await res.json());
+      }
+    } catch {
+      // ignore initial offline fetch error
+    }
+  };
+
+  const fetchPipelineStatus = async () => {
+    try {
+      const res = await fetch('/api/public-html/auto-update/status');
+      if (res.ok) {
+        setPipelineStatus(await res.json());
+      }
+    } catch {
+      // ignore offline status poll failure
+    }
+  };
+
+  const handleTriggerRebuild = async () => {
+    setIsTriggeringRebuild(true);
+    setPipelineBannerError(null);
+    try {
+      const res = await fetch('/api/public-html/rebuild', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note: 'Operator verified public_html rebuild' })
+      });
+      const data = await res.json();
+      if (data.status) {
+        setPipelineStatus(data.status);
+        if (data.runId) {
+          setExpandedRunId(data.runId);
+        }
+      }
+      if (!res.ok && res.status !== 409) {
+        setPipelineBannerError(data.error || 'Failed to queue verified public_html rebuild');
+      }
+    } catch (e: any) {
+      setPipelineBannerError(e?.message || 'Rebuild request failed');
+    } finally {
+      setIsTriggeringRebuild(false);
+    }
+  };
+
+  const handleSyncHostinger = async () => {
+    setIsSyncingHostinger(true);
+    try {
+      const res = await fetch('/api/hostinger/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ domain: 'swi-sms.si' })
+      });
+      const data = await res.json();
+      if (data.status) {
+        setHostingerStatus(data.status);
+      }
+    } catch (e: any) {
+      setHostingerStatus((prev) =>
+        prev ? { ...prev, connectionStatus: 'OFFLINE_OR_ERROR', error: e?.message || 'Sync failed' } : prev
+      );
+    } finally {
+      setIsSyncingHostinger(false);
+    }
+  };
+
   const handleSyncUpstream = async () => {
     setIsSyncing(true);
     setSyncError(null);
@@ -233,6 +390,7 @@ export default function SWIV2ConnectorUI() {
       const data = await res.json();
       if (data.status) {
         setStatusData(data.status);
+        fetchPipelineStatus();
       } else if (!res.ok) {
         setSyncError(data.error || 'Sync failed');
       }
@@ -456,7 +614,7 @@ export default function SWIV2ConnectorUI() {
             <div className="flex items-center gap-3">
               <GitBranch className="w-5 h-5 text-[#00ff41]" />
               <h2 className="text-sm font-mono font-bold uppercase tracking-widest text-white">
-                Kelronmos GitHub Upstream & CEK-GEO-001 Integration
+                Bound Repo: Kelronmos/Cek &amp; SWI-V2 / CEK-GEO-001
               </h2>
               {statusData && (
                 <span
@@ -472,16 +630,33 @@ export default function SWIV2ConnectorUI() {
             </div>
             <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono text-zinc-400 pt-1">
               <a
-                href={statusData?.repository.url || 'https://github.com/Kelronmos/SWI-V2-Modules-11-22'}
+                href={statusData?.repository.url || 'https://github.com/Kelronmos/Cek'}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center gap-1.5 text-[#00ff41] hover:underline"
               >
-                {statusData?.repository.url || 'https://github.com/Kelronmos/SWI-V2-Modules-11-22'}
+                {statusData?.repository.url || 'https://github.com/Kelronmos/Cek'}
                 <ExternalLink className="w-3 h-3" />
               </a>
               <span>Branch: <strong className="text-zinc-200">{statusData?.repository.branch || 'main'}</strong></span>
               <span>Author: <strong className="text-zinc-200">{statusData?.ownerIdentity?.authorName || 'Keletso Ronald Mosidila'}</strong></span>
+              {statusData && (
+                <span
+                  className={`px-2 py-0.5 rounded border text-[10px] ${
+                    statusData.sync.githubTokenConfigured
+                      ? 'bg-[#00ff41]/10 border-[#00ff41]/30 text-[#00ff41]'
+                      : 'bg-zinc-900 border-zinc-700 text-zinc-400'
+                  }`}
+                  title="Server-side GITHUB_TOKEN status (secret never exposed to client)"
+                >
+                  {statusData.sync.githubTokenConfigured
+                    ? 'GITHUB_TOKEN: AUTHENTICATED'
+                    : 'GITHUB_TOKEN: PUBLIC MODE'}
+                  {typeof statusData.sync.rateLimitRemaining === 'number'
+                    ? ` · ${statusData.sync.rateLimitRemaining} req left`
+                    : ''}
+                </span>
+              )}
               <span className="px-2 py-0.5 rounded bg-red-500/10 border border-red-500/30 text-red-400 text-[10px]">
                 production_authorized: false
               </span>
@@ -509,21 +684,21 @@ export default function SWIV2ConnectorUI() {
         {statusData && (
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-5 pt-5 border-t border-[#262626]">
             <div className="bg-black/50 border border-[#262626] p-3 rounded">
-              <p className="text-[10px] font-mono text-zinc-500 uppercase">V2 Local Baseline SHA</p>
+              <p className="text-[10px] font-mono text-zinc-500 uppercase">Bound Cek Baseline SHA</p>
               <p className="text-xs font-mono text-zinc-200 truncate mt-1" title={statusData.sync.localBaselineSha}>
                 {statusData.sync.localBaselineSha}
               </p>
             </div>
             <div className="bg-black/50 border border-[#262626] p-3 rounded">
-              <p className="text-[10px] font-mono text-zinc-500 uppercase">V2 Remote HEAD SHA</p>
+              <p className="text-[10px] font-mono text-zinc-500 uppercase">Cek Remote HEAD SHA</p>
               <p className="text-xs font-mono text-[#00ff41] truncate mt-1" title={statusData.sync.remoteHeadSha || 'Not synced yet'}>
                 {statusData.sync.remoteHeadSha || 'Click "Sync All Kelronmos Repos"'}
               </p>
             </div>
             <div className="bg-black/50 border border-[#262626] p-3 rounded">
-              <p className="text-[10px] font-mono text-zinc-500 uppercase">Last V2 Upstream Commit</p>
+              <p className="text-[10px] font-mono text-zinc-500 uppercase">Last Bound Commit</p>
               <p className="text-xs font-mono text-zinc-300 truncate mt-1">
-                {statusData.sync.lastCommitMessage || 'PR #18 baseline snapshot'}
+                {statusData.sync.lastCommitMessage || 'Kelronmos/Cek main baseline'}
               </p>
               {statusData.sync.lastCommitAuthor && (
                 <p className="text-[10px] font-mono text-zinc-500 mt-0.5">
@@ -609,6 +784,379 @@ export default function SWIV2ConnectorUI() {
             )}
           </div>
         )}
+      </section>
+
+      {/* Hostinger Hosted App & Regional Network Nodes (cek.swi-sms.si / swi-sms.si / africa.swi-sms.si / bw.swi-sms.si) */}
+      <section className="bg-[#0f0f0f] border border-[#262626] rounded-lg p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-mono font-bold uppercase tracking-widest flex items-center gap-2 text-white">
+              <Globe className="w-4 h-4 text-[#00ff41]" />
+              Hostinger Network &amp; Regional Nodes (public_html Bound · cek.swi-sms.si)
+            </h3>
+            <p className="text-[11px] font-mono text-zinc-500 mt-0.5">
+              Hosted on <span className="text-[#00ff41]">cek.swi-sms.si</span> via <span className="text-zinc-300">public_html/</span> with SPA fallback (<span className="text-zinc-300">.htaccess</span>) · API: <span className="text-zinc-300">developers.hostinger.com</span>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {hostingerStatus && (
+              <span
+                className={`px-2 py-1 rounded border text-[10px] font-mono uppercase ${
+                  hostingerStatus.tokenConfigured
+                    ? 'bg-[#00ff41]/10 border-[#00ff41]/30 text-[#00ff41]'
+                    : 'bg-zinc-900 border-zinc-700 text-zinc-400'
+                }`}
+                title="Server-side HOSTINGER_API_TOKEN status (never exposed to client)"
+              >
+                {hostingerStatus.tokenConfigured ? 'HOSTINGER_API_TOKEN: AUTHENTICATED' : 'HOSTINGER_API_TOKEN: NOT SET'}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleSyncHostinger}
+              disabled={isSyncingHostinger}
+              className="px-3 py-1.5 bg-[#00ff41]/10 border border-[#00ff41]/40 text-[#00ff41] font-mono font-bold text-[10px] uppercase tracking-wider rounded hover:bg-[#00ff41]/20 transition-all disabled:opacity-50 flex items-center gap-1.5"
+            >
+              <RefreshCw className={`w-3 h-3 ${isSyncingHostinger ? 'animate-spin' : ''}`} />
+              {isSyncingHostinger ? 'Syncing Hostinger...' : 'Sync Hostinger API'}
+            </button>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {ALL_SWI_SMS_NODES.map((node) => (
+            <a
+              key={node.id}
+              href={node.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`rounded p-4 transition-colors flex flex-col justify-between gap-2 group border ${
+                node.isCurrentAppHost
+                  ? 'bg-[#00ff41]/5 border-[#00ff41]/50 hover:border-[#00ff41]'
+                  : 'bg-black/60 border-[#262626] hover:border-[#00ff41]/50'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xs font-mono font-bold text-[#00ff41] group-hover:underline truncate">
+                    {node.label}
+                  </span>
+                  {node.isCurrentAppHost && (
+                    <span className="px-1.5 py-0.5 rounded bg-[#00ff41]/20 border border-[#00ff41]/40 text-[#00ff41] text-[9px] font-mono uppercase shrink-0">
+                      THIS HOST
+                    </span>
+                  )}
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-zinc-500 group-hover:text-[#00ff41] shrink-0" />
+              </div>
+              <div>
+                <p className="text-[11px] font-mono text-zinc-200">{node.region}</p>
+                <p className="text-[10px] font-mono text-zinc-500 mt-0.5">{node.role}</p>
+              </div>
+            </a>
+          ))}
+        </div>
+
+        {hostingerStatus && (hostingerStatus.error || hostingerStatus.websites.length > 0 || hostingerStatus.dnsRecords.length > 0) && (
+          <div className="pt-3 border-t border-[#262626] space-y-3">
+            {hostingerStatus.error && (
+              <div className="p-2.5 bg-black/60 border border-yellow-500/30 rounded text-[11px] font-mono text-yellow-300">
+                Hostinger API ({hostingerStatus.connectionStatus}): {hostingerStatus.error}
+              </div>
+            )}
+            {(hostingerStatus.websites.length > 0 || hostingerStatus.dnsRecords.length > 0) && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] font-mono">
+                <div className="bg-black/50 border border-[#262626] rounded p-3 space-y-1.5">
+                  <p className="text-[10px] text-zinc-500 uppercase">Provisioned Websites ({hostingerStatus.websites.length})</p>
+                  {hostingerStatus.websites.slice(0, 6).map((w, i) => (
+                    <div key={`${w.domain}-${i}`} className="flex items-center justify-between text-zinc-300">
+                      <span>{w.domain}</span>
+                      <span className="text-[10px] text-[#00ff41]">{w.vhostType || (w.isActive ? 'active' : 'configured')}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="bg-black/50 border border-[#262626] rounded p-3 space-y-1.5">
+                  <p className="text-[10px] text-zinc-500 uppercase">DNS Zone ({hostingerStatus.dnsZoneDomain} · {hostingerStatus.dnsRecords.length} records)</p>
+                  {hostingerStatus.dnsRecords.slice(0, 6).map((r, i) => (
+                    <div key={`${r.name}-${r.type}-${i}`} className="flex items-center justify-between gap-2 text-zinc-300">
+                      <span className="truncate">{r.type} · {r.name}</span>
+                      <span className="text-[10px] text-zinc-500 truncate">{r.records[0]?.content || ''}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Automated public_html Pipeline (Kelronmos/Cek -> cek.swi-sms.si) */}
+      <section className="bg-[#0f0f0f] border border-[#262626] rounded-lg p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-mono font-bold uppercase tracking-widest flex items-center gap-2 text-white">
+              <Hammer className="w-4 h-4 text-[#00ff41]" />
+              Automated public_html Pipeline (Kelronmos/Cek → cek.swi-sms.si)
+            </h3>
+            <p className="text-[11px] font-mono text-zinc-500 mt-0.5">
+              Triggers on GitHub Actions push &amp; server webhook/sync · Enforces <span className="text-zinc-300">lint + test</span> gate before commit &amp; deploy
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {pipelineStatus && (
+              <>
+                <span
+                  className={`px-2 py-1 rounded border text-[10px] font-mono uppercase whitespace-nowrap shrink-0 ${
+                    pipelineStatus.webhookSecretConfigured
+                      ? 'bg-[#16A34A]/15 border-[#16A34A]/40 text-[#00ff41]'
+                      : 'bg-[#D97706]/10 border-[#D97706]/30 text-amber-400'
+                  }`}
+                >
+                  {pipelineStatus.webhookSecretConfigured ? 'WEBHOOK HMAC: ACTIVE' : 'WEBHOOK HMAC: NOT SET'}
+                </span>
+                <span
+                  className={`px-2 py-1 rounded border text-[10px] font-mono uppercase whitespace-nowrap shrink-0 ${
+                    pipelineStatus.hostingerDeployConfigured
+                      ? 'bg-[#16A34A]/15 border-[#16A34A]/40 text-[#00ff41]'
+                      : 'bg-zinc-900 border-zinc-700 text-zinc-400'
+                  }`}
+                >
+                  {pipelineStatus.hostingerDeployConfigured ? 'HOSTINGER DEPLOY: READY' : 'HOSTINGER DEPLOY: LOCAL BUILD'}
+                </span>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={handleTriggerRebuild}
+              disabled={isTriggeringRebuild || Boolean(pipelineStatus?.isRunning)}
+              className="px-3 py-1.5 bg-[#00ff41] text-black font-mono font-bold text-[10px] uppercase tracking-wider rounded hover:bg-[#00ff41]/90 transition-all disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`w-3 h-3 ${(isTriggeringRebuild || pipelineStatus?.isRunning) ? 'animate-spin' : ''}`} />
+              {pipelineStatus?.isRunning ? 'Running Gate & Build...' : 'Run Verified Rebuild'}
+            </button>
+          </div>
+        </div>
+
+        {pipelineBannerError && (
+          <div className="p-2.5 bg-[#DC2626]/10 border border-[#DC2626]/40 rounded text-[11px] font-mono text-red-400">
+            {pipelineBannerError}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 font-mono tabular-nums">
+          <div className="bg-black/50 border border-[#262626] rounded p-3">
+            <p className="text-[10px] text-zinc-500 uppercase">Pipeline State</p>
+            <p
+              className={`text-xs font-bold mt-1 ${
+                pipelineStatus?.isRunning
+                  ? 'text-amber-400'
+                  : pipelineStatus?.runs[0]?.status === 'FAILED'
+                  ? 'text-red-400'
+                  : 'text-[#00ff41]'
+              }`}
+            >
+              {pipelineStatus?.isRunning
+                ? 'RUNNING · VERIFYING'
+                : pipelineStatus?.runs[0]?.status || (pipelineStatus?.publicHtmlExists ? 'READY' : 'IDLE')}
+            </p>
+          </div>
+          <div className="bg-black/50 border border-[#262626] rounded p-3">
+            <p className="text-[10px] text-zinc-500 uppercase">public_html Bundle SHA-256</p>
+            <p className="text-xs text-zinc-200 truncate mt-1" title={pipelineStatus?.publicHtmlDigest || 'Not built'}>
+              {pipelineStatus?.publicHtmlDigest ? pipelineStatus.publicHtmlDigest.slice(0, 16) : 'Unbuilt'}
+            </p>
+          </div>
+          <div className="bg-black/50 border border-[#262626] rounded p-3">
+            <p className="text-[10px] text-zinc-500 uppercase">Last Verified Commit</p>
+            <p className="text-xs text-zinc-200 truncate mt-1" title={pipelineStatus?.lastVerifiedCommitSha || ''}>
+              {pipelineStatus?.lastVerifiedCommitSha
+                ? pipelineStatus.lastVerifiedCommitSha.slice(0, 12)
+                : statusData?.repository.verifiedHeadSha?.slice(0, 12) || 'Pending'}
+            </p>
+          </div>
+          <div className="bg-black/50 border border-[#262626] rounded p-3">
+            <p className="text-[10px] text-zinc-500 uppercase">Last Build Timestamp</p>
+            <p className="text-xs text-zinc-300 truncate mt-1">
+              {pipelineStatus?.lastSuccessfulBuildUtc
+                ? new Date(pipelineStatus.lastSuccessfulBuildUtc).toLocaleTimeString()
+                : 'Awaiting first run'}
+            </p>
+          </div>
+        </div>
+
+        {/* Filter Bar + Run History Table */}
+        <div className="border border-[#262626] rounded bg-black/50 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[#262626] bg-[#0a0a0a]">
+            <div className="flex items-center gap-1.5 font-mono text-[10px]">
+              <Clock className="w-3.5 h-3.5 text-zinc-500" />
+              <span className="uppercase text-zinc-400 font-bold">Pipeline Run History</span>
+              <span className="text-zinc-600 tabular-nums">({pipelineStatus?.totalRuns ?? 0})</span>
+            </div>
+            <div className="flex items-center gap-1 font-mono text-[10px]">
+              {(['ALL', 'SUCCEEDED', 'FAILED'] as const).map((filterKey) => (
+                <button
+                  key={filterKey}
+                  type="button"
+                  onClick={() => setPipelineFilter(filterKey)}
+                  className={`px-2 py-0.5 rounded border uppercase transition-colors ${
+                    pipelineFilter === filterKey
+                      ? 'bg-[#00ff41]/15 border-[#00ff41]/40 text-[#00ff41]'
+                      : 'bg-transparent border-[#262626] text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {filterKey}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {!pipelineStatus ? (
+            <div className="divide-y divide-[#262626]">
+              {[0, 1].map((idx) => (
+                <div key={idx} className="h-10 px-3 flex items-center justify-between animate-pulse">
+                  <div className="h-3 w-40 bg-zinc-800 rounded" />
+                  <div className="h-3 w-24 bg-zinc-800 rounded" />
+                </div>
+              ))}
+            </div>
+          ) : (() => {
+            const filteredRuns = pipelineStatus.runs.filter((run) =>
+              pipelineFilter === 'ALL' ? true : run.status === pipelineFilter
+            );
+
+            if (filteredRuns.length === 0) {
+              return (
+                <div className="p-6 text-center space-y-2 font-mono">
+                  <p className="text-xs text-zinc-400">
+                    {pipelineStatus.runs.length === 0
+                      ? 'No automated public_html runs recorded yet. Pushes to Kelronmos/Cek or upstream sync changes populate this ledger.'
+                      : `No pipeline runs matching filter "${pipelineFilter}".`}
+                  </p>
+                  {pipelineStatus.runs.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={handleTriggerRebuild}
+                      disabled={isTriggeringRebuild}
+                      className="px-3 py-1.5 bg-[#00ff41]/15 border border-[#00ff41]/40 text-[#00ff41] text-[10px] font-bold uppercase rounded hover:bg-[#00ff41]/25 transition-colors"
+                    >
+                      Run First Verified Rebuild
+                    </button>
+                  )}
+                </div>
+              );
+            }
+
+            return (
+              <div className="divide-y divide-[#262626] font-mono tabular-nums text-[11px]">
+                <AnimatePresence initial={false}>
+                  {filteredRuns.map((run) => {
+                    const isExpanded = expandedRunId === run.id;
+                    const isAutomatedTrigger = run.trigger === 'github_webhook' || run.trigger === 'upstream_sync';
+                    const pulseDotColor =
+                      run.status === 'FAILED'
+                        ? 'bg-red-400'
+                        : run.status === 'RUNNING'
+                        ? 'bg-amber-400'
+                        : run.trigger === 'github_webhook'
+                        ? 'bg-cyan-400'
+                        : 'bg-[#00ff41]';
+
+                    return (
+                      <motion.div
+                        key={run.id}
+                        initial={{ opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.25, ease: 'easeOut' }}
+                        className="bg-black/30"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setExpandedRunId(isExpanded ? null : run.id)}
+                          className="w-full min-h-[40px] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-zinc-900/50 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {(isAutomatedTrigger || run.status === 'RUNNING') && (
+                              <span className="relative flex h-2 w-2 shrink-0">
+                                <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${pulseDotColor}`} />
+                                <span className={`relative inline-flex rounded-full h-2 w-2 ${pulseDotColor}`} />
+                              </span>
+                            )}
+                            <span
+                              className={`px-1.5 py-0.5 rounded border text-[9px] uppercase shrink-0 ${
+                                run.status === 'SUCCEEDED'
+                                  ? 'bg-[#16A34A]/15 border-[#16A34A]/40 text-[#00ff41]'
+                                  : run.status === 'RUNNING'
+                                  ? 'bg-[#D97706]/15 border-[#D97706]/40 text-amber-400'
+                                  : 'bg-[#DC2626]/15 border-[#DC2626]/40 text-red-400'
+                              }`}
+                            >
+                              {run.status}
+                            </span>
+                            <span className="text-zinc-300 uppercase text-[10px] shrink-0">{run.trigger}</span>
+                            <span className="text-zinc-400 truncate max-w-[260px]">
+                              {run.commitMessage || run.commitSha || run.id}
+                            </span>
+                          </div>
+                        <div className="flex items-center gap-4 text-[10px] text-zinc-500 shrink-0">
+                          <span>{run.commitSha ? run.commitSha.slice(0, 7) : 'local'}</span>
+                          <span className="w-16 text-right">
+                            {typeof run.durationMs === 'number' ? `${(run.durationMs / 1000).toFixed(1)}s` : 'active'}
+                          </span>
+                          <span className="w-20 text-right">
+                            {new Date(run.startedAtUtc).toLocaleTimeString()}
+                          </span>
+                        </div>
+                      </button>
+                      {isExpanded && (
+                        <div className="px-3 pb-3 pt-1 bg-[#090909] border-t border-[#1e1e1e] space-y-2">
+                          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-[10px]">
+                            {([
+                              { key: 'lint', label: '1. Lint Gate' },
+                              { key: 'test', label: '2. Test Gate' },
+                              { key: 'build', label: '3. Build public_html' },
+                              { key: 'hostingerDeploy', label: '4. Hostinger Deploy' }
+                            ] as const).map(({ key, label }) => {
+                              const st = run.stages[key];
+                              return (
+                                <div key={key} className="border border-[#262626] rounded p-2 bg-black/60">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-zinc-400">{label}</span>
+                                    <span
+                                      className={
+                                        st.status === 'PASSED'
+                                          ? 'text-[#00ff41]'
+                                          : st.status === 'FAILED'
+                                          ? 'text-red-400'
+                                          : st.status === 'RUNNING'
+                                          ? 'text-amber-400'
+                                          : 'text-zinc-500'
+                                      }
+                                    >
+                                      {st.status}
+                                    </span>
+                                  </div>
+                                  <p className="text-[9px] text-zinc-500 mt-1 line-clamp-2" title={st.summary}>
+                                    {st.summary}
+                                  </p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {run.error && (
+                            <p className="text-[10px] text-red-400">
+                              Fail-closed reason: {run.error}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
+            );
+          })()}
+        </div>
       </section>
 
       {/* Non-claims & Governing Formula Banner */}
@@ -926,7 +1474,7 @@ export default function SWIV2ConnectorUI() {
                 <span className="text-[10px] font-mono text-zinc-500">reason: {permitResult.reason}</span>
               </div>
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(['L', 'G', 'S', 'H'] as const).map((layer) => {
                   const st = permitResult.layer_status[layer];
                   return (
@@ -1046,7 +1594,7 @@ export default function SWIV2ConnectorUI() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               onClick={handleComputeM11Digest}

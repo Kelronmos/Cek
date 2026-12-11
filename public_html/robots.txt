@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+# Canonical Host: https://cek.swi-sms.si/

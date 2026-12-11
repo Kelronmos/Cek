@@ -1,3 +1,4 @@
+import "dotenv/config";
 import express from "express";
 import helmet from "helmet";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
@@ -22,6 +23,13 @@ import { exportImport } from "./src/services/ExportImport.ts";
 import { swiAdapter } from "./src/adapters/SWIAdapter.ts";
 import { swiV2Connector } from "./src/adapters/SWIV2Connector.ts";
 import { cekAdapter } from "./src/adapters/CEKAdapter.ts";
+import { hostingerAdapter, isValidDomainName } from "./src/adapters/HostingerAdapter.ts";
+import {
+  publicHtmlAutoUpdater,
+  getConfiguredGitHubWebhookSecret,
+  verifyGitHubWebhookSignature,
+  evaluateGitHubPushPayload
+} from "./src/services/PublicHtmlAutoUpdater.ts";
 import {
   evaluateGoverningPermit,
   admitFoundationInput,
@@ -29,6 +37,7 @@ import {
   FoundationAdmissionError
 } from "./src/kernel/GoverningPermit.ts";
 import { cryptoSignature } from "./src/services/CryptoSignature.ts";
+import { runtimeHardwareService } from "./src/services/RuntimeHardwareService.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -652,7 +661,11 @@ if (!fs.existsSync("uploads/")) {
   fs.mkdirSync("uploads/");
 }
 
-app.use(express.json());
+app.use(express.json({
+  verify: (req, _res, buf) => {
+    (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+  }
+}));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(helmet({
@@ -662,16 +675,26 @@ app.use(morgan("combined"));
 
 // Anomaly Check Middleware (Applied BEFORE API routes)
 app.use("/api/", (req, res, next) => {
-  if (detectAnomaly(req)) {
+  // Signed GitHub webhooks enforce timing-safe HMAC verification directly in route handler
+  if (!req.path.startsWith("/github/webhook") && detectAnomaly(req)) {
     return res.status(403).json({ error: "⚠ Anomaly detected. Request blocked." });
   }
   
-  // CEK Alignment Check (skip NLP keyword heuristic for structured SWI-V2 formal verification payloads)
+  // CEK Alignment Check (skip NLP keyword heuristic for structured SWI-V2 / Hostinger / CI payloads)
   const bodyText = JSON.stringify(req.body || {});
   const queryText = JSON.stringify(req.query || {});
   const fullText = `${bodyText} ${queryText}`;
   
-  if (!req.path.startsWith("/swi-v2") && !req.path.startsWith("/cek/geometry-observe") && !req.path.startsWith("/cek/hidden-edge-demo") && fullText.length > 10) {
+  if (
+    !req.path.startsWith("/swi-v2") &&
+    !req.path.startsWith("/hostinger") &&
+    !req.path.startsWith("/github/webhook") &&
+    !req.path.startsWith("/public-html") &&
+    !req.path.startsWith("/runtime") &&
+    !req.path.startsWith("/cek/geometry-observe") &&
+    !req.path.startsWith("/cek/hidden-edge-demo") &&
+    fullText.length > 10
+  ) {
     const cekResult = cek.evaluate(fullText);
     performanceMonitor.reportDrift(cekResult.drift, cekResult.status, cekResult.alignment);
 
@@ -694,14 +717,22 @@ app.use("/api/", (req, res, next) => {
 // ===============================
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 300,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.method === "GET" && req.path === "/runtime/hardware",
   message: "Too many requests, slow down.",
   validate: { xForwardedForHeader: false },
   keyGenerator: (req) => ipKeyGenerator(req.ip || "127.0.0.1"),
 });
 app.use("/api/", limiter);
+
+const ALLOWED_SWI_ORIGINS = new Set([
+  "https://cek.swi-sms.si",
+  "https://swi-sms.si",
+  "https://africa.swi-sms.si",
+  "https://bw.swi-sms.si",
+]);
 
 app.use((req, res, next) => {
   res.setHeader("X-Organization", "Trusts Motion");
@@ -711,6 +742,18 @@ app.use((req, res, next) => {
     "© 2026 Trusts Motion | Designer: Keletso Ronald Mosidila"
   );
   res.setHeader("X-Region", process.env.GCP_REGION || "europe-west2");
+  res.setHeader("X-Hosted-Domain", "cek.swi-sms.si");
+
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_SWI_ORIGINS.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    if (req.method === "OPTIONS") {
+      return res.sendStatus(204);
+    }
+  }
   next();
 });
 
@@ -934,8 +977,11 @@ app.post("/api/swi-v2/sync", async (req, res) => {
   try {
     await swiV2Connector.syncUpstreamRepository();
     const status = swiV2Connector.getStatus();
-    addLog(`SWI-V2 upstream sync completed (${status.sync.connectionStatus}, remote HEAD: ${status.sync.remoteHeadSha || "offline"})`);
-    res.json({ success: true, status });
+    const autoUpdate = publicHtmlAutoUpdater.handleUpstreamSyncSnapshot(status.sync);
+    addLog(
+      `SWI-V2 upstream sync completed (${status.sync.connectionStatus}, remote HEAD: ${status.sync.remoteHeadSha || "offline"}, autoRebuild: ${autoUpdate.triggered ? autoUpdate.runId : autoUpdate.reason})`
+    );
+    res.json({ success: true, status, autoUpdate });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || "Sync failed" });
   }
@@ -1589,6 +1635,176 @@ app.post("/api/workflow/vote", (req, res) => {
 
   res.json({ success: true, workflow });
 });
+
+app.get("/api/domains", (req, res) => {
+  const domainsPath = path.join(__dirname, "config", "hostinger-domains.json");
+  if (fs.existsSync(domainsPath)) {
+    const data = JSON.parse(fs.readFileSync(domainsPath, "utf-8"));
+    return res.json({
+      ...data,
+      boundPublicHtmlExists: fs.existsSync(path.join(__dirname, "public_html", "index.html")),
+      hostingerApiConfigured: hostingerAdapter.getStatus().tokenConfigured
+    });
+  }
+  res.json({
+    hostingPlatform: "Hostinger",
+    webRoot: "public_html",
+    primaryDomain: "cek.swi-sms.si",
+    primaryUrl: "https://cek.swi-sms.si",
+    boundPublicHtmlExists: fs.existsSync(path.join(__dirname, "public_html", "index.html")),
+    hostingerApiConfigured: hostingerAdapter.getStatus().tokenConfigured,
+    nodes: [
+      { id: "cek-node", hostname: "cek.swi-sms.si", url: "https://cek.swi-sms.si", label: "cek.swi-sms.si", region: "CEK Alignment Host", isCurrentAppHost: true },
+      { id: "global-core", hostname: "swi-sms.si", url: "https://swi-sms.si", label: "swi-sms.si", region: "Global Core" },
+      { id: "africa-regional", hostname: "africa.swi-sms.si", url: "https://africa.swi-sms.si", label: "africa.swi-sms.si", region: "Africa Continental" },
+      { id: "botswana-national", hostname: "bw.swi-sms.si", url: "https://bw.swi-sms.si", label: "bw.swi-sms.si", region: "Botswana (BW)" }
+    ]
+  });
+});
+
+// ===============================
+// HOSTINGER PUBLIC API PROXY ROUTES
+// ===============================
+app.get("/api/hostinger/status", (req, res) => {
+  res.json(hostingerAdapter.getStatus());
+});
+
+app.post("/api/hostinger/sync", async (req, res) => {
+  const requestedDomain = typeof req.body?.domain === "string" && req.body.domain.trim()
+    ? req.body.domain.trim().toLowerCase()
+    : "swi-sms.si";
+
+  if (!isValidDomainName(requestedDomain)) {
+    return res.status(400).json({ success: false, error: "Invalid domain name." });
+  }
+
+  try {
+    const status = await hostingerAdapter.syncHostingerAccount(requestedDomain);
+    addLog(`Hostinger API sync completed (${status.connectionStatus}, websites=${status.websites.length}, domains=${status.domains.length})`);
+    res.json({ success: true, status });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || "Hostinger API sync failed" });
+  }
+});
+
+app.get("/api/hostinger/dns/:domain", async (req, res) => {
+  const domain = String(req.params.domain || "").trim().toLowerCase();
+  if (!isValidDomainName(domain)) {
+    return res.status(400).json({ success: false, error: "Invalid domain name." });
+  }
+  try {
+    const result = await hostingerAdapter.fetchDnsZone(domain);
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    const statusCode = err?.message?.includes("not configured") ? 503 : 502;
+    res.status(statusCode).json({ success: false, error: err?.message || "Hostinger DNS query failed" });
+  }
+});
+
+// ===============================
+// AUTOMATED public_html REBUILD & GITHUB WEBHOOK ROUTES
+// ===============================
+app.post("/api/github/webhook", (req, res) => {
+  const secret = getConfiguredGitHubWebhookSecret();
+  if (!secret) {
+    return res.status(503).json({
+      accepted: false,
+      error: "GITHUB_WEBHOOK_SECRET is not configured on the server."
+    });
+  }
+
+  const rawBody = (req as express.Request & { rawBody?: Buffer }).rawBody ?? Buffer.from(JSON.stringify(req.body || {}));
+  const signatureHeader = req.header("x-hub-signature-256");
+  if (!verifyGitHubWebhookSignature(rawBody, signatureHeader, secret)) {
+    addLog("[GITHUB WEBHOOK] Rejected request due to invalid or missing X-Hub-Signature-256", "HIGH");
+    return res.status(401).json({
+      accepted: false,
+      error: "Invalid GitHub webhook signature."
+    });
+  }
+
+  const eventName = req.header("x-github-event") || "push";
+  const evaluation = evaluateGitHubPushPayload(req.body, eventName);
+  if (evaluation.isPing) {
+    return res.json({ accepted: true, event: "ping", message: "GitHub webhook verified." });
+  }
+  if (!evaluation.accepted) {
+    addLog(`[GITHUB WEBHOOK] Ignored event (${evaluation.reason})`);
+    return res.status(202).json({
+      accepted: false,
+      ignored: true,
+      reason: evaluation.reason
+    });
+  }
+
+  const outcome = publicHtmlAutoUpdater.triggerPipelineBackground({
+    trigger: "github_webhook",
+    commitSha: evaluation.commitSha,
+    branch: evaluation.branch,
+    commitMessage: evaluation.commitMessage,
+    actor: evaluation.actor,
+    syncRepoFirst: true
+  });
+
+  addLog(`[GITHUB WEBHOOK] Triggered verified public_html rebuild (${outcome.runId}, sha=${evaluation.commitSha || "unknown"})`);
+  return res.status(202).json({
+    accepted: true,
+    ...outcome,
+    status: publicHtmlAutoUpdater.getStatus()
+  });
+});
+
+app.get("/api/public-html/auto-update/status", (req, res) => {
+  res.json(publicHtmlAutoUpdater.getStatus());
+});
+
+app.post("/api/public-html/rebuild", (req, res) => {
+  const note = typeof req.body?.note === "string" && req.body.note.trim()
+    ? req.body.note.trim().slice(0, 120)
+    : "Manual verified public_html rebuild";
+
+  const outcome = publicHtmlAutoUpdater.triggerPipelineBackground({
+    trigger: "manual",
+    commitSha: swiV2Connector.getStatus().sync.remoteHeadSha || swiV2Connector.getStatus().repository.verifiedHeadSha,
+    branch: "main",
+    commitMessage: note,
+    actor: "operator",
+    syncRepoFirst: req.body?.syncRepoFirst === true
+  });
+
+  const statusCode = outcome.alreadyRunning ? 409 : 202;
+  addLog(`[PUBLIC_HTML] Manual verified rebuild requested (${outcome.runId}, alreadyRunning=${outcome.alreadyRunning})`);
+  return res.status(statusCode).json({
+    success: outcome.accepted,
+    ...outcome,
+    status: publicHtmlAutoUpdater.getStatus()
+  });
+});
+
+// ===============================
+// RUNTIME & PC HARDWARE BINDING ROUTES
+// ===============================
+app.get("/api/runtime/hardware", (req, res) => {
+  res.json(runtimeHardwareService.getSnapshot());
+});
+
+app.post("/api/runtime/bind-client", (req, res) => {
+  try {
+    const attestation = runtimeHardwareService.bindClientHardware(req.body);
+    addLog(`[HARDWARE BINDING] Client PC bound (${attestation.bindingId}, platform=${attestation.clientSummary.platform})`);
+    res.json({
+      success: true,
+      attestation,
+      runtimeHardware: runtimeHardwareService.getSnapshot()
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Invalid client hardware payload"
+    });
+  }
+});
+
 // 404 handler for /api/ routes to prevent SPA fallback
 app.use("/api/*", (req, res) => {
   res.status(404).json({ error: `API route not found: ${req.originalUrl}` });
@@ -1620,9 +1836,12 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(path.join(__dirname, "dist")));
+    const publicHtmlRoot = path.join(__dirname, "public_html");
+    const distRoot = path.join(__dirname, "dist");
+    const staticRoot = fs.existsSync(path.join(publicHtmlRoot, "index.html")) ? publicHtmlRoot : distRoot;
+    app.use(express.static(staticRoot));
     app.get("*", (req, res) => {
-      res.sendFile(path.join(__dirname, "dist", "index.html"));
+      res.sendFile(path.join(staticRoot, "index.html"));
     });
   }
 

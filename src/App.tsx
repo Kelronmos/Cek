@@ -29,7 +29,9 @@ import {
   FileText,
   FileSignature,
   FileCheck2,
-  GitBranch
+  GitBranch,
+  ExternalLink,
+  Server
 } from 'lucide-react';
 import { 
   Radar, 
@@ -62,9 +64,12 @@ import { SentimentAnalytics } from './components/SentimentAnalytics';
 import DocumentWorkflow from './components/DocumentWorkflow';
 import TestExecutionPipelineUI from './components/TestExecutionPipelineUI';
 import SWIV2ConnectorUI from './components/SWIV2ConnectorUI';
+import RuntimeHardwarePanel from './components/RuntimeHardwarePanel';
+import { probeClientPcHardware } from './services/ClientHardwareProbe';
 import { alertService, type AlertConfig } from './services/AlertService';
 import { exportToCSV } from './services/ExportService';
 import { CEK_SAMPLES, type CEKSample } from './constants/samples';
+import { HOSTED_APP_DOMAIN, REGIONAL_NODE_LINKS } from './constants/domains';
 import { integrityService, type IntegrityStatus } from './services/IntegrityService';
 
 const GUIDED_TEMPLATES = [
@@ -125,9 +130,11 @@ export default function App() {
   
   // Master Node State
   const [logs, setLogs] = useState<any[]>([]);
+  const [logFilter, setLogFilter] = useState<'ALL' | 'WEBHOOK_SYNC' | 'HIGH'>('ALL');
   const [nodes, setNodes] = useState<any[]>([]);
   const [sources, setSources] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'monitor' | 'learning' | 'nodes' | 'logs' | 'policy' | 'ethics-memory' | 'safety-analytics' | 'truthfulness-analytics' | 'sentiment-analytics' | 'models' | 'performance' | 'workflow' | 'test-pipeline' | 'swi-v2'>('monitor');
+  const [activeTab, setActiveTab] = useState<'monitor' | 'learning' | 'nodes' | 'logs' | 'policy' | 'ethics-memory' | 'safety-analytics' | 'truthfulness-analytics' | 'sentiment-analytics' | 'models' | 'performance' | 'workflow' | 'test-pipeline' | 'swi-v2' | 'hardware-runtime'>('monitor');
+  const [boundHardwareInfo, setBoundHardwareInfo] = useState<{ bindingId: string; cores: number | null; hostArch: string; nodeVersion: string } | null>(null);
   const [learningUrl, setLearningUrl] = useState('');
   const [learningName, setLearningName] = useState('');
   const [isUploading, setIsUploading] = useState(false);
@@ -176,24 +183,6 @@ export default function App() {
     return typeof window !== 'undefined' && (window as any)._swi_cek_guardian?.status === "ACTIVE";
   }, []);
 
-  if (!isSystemIntegritySecure) {
-    return (
-      <div className="min-h-screen bg-black flex items-center justify-center p-6 text-[#ff3333] font-mono">
-        <div className="max-w-md text-center space-y-4">
-          <AlertTriangle className="w-16 h-16 mx-auto animate-pulse" />
-          <h1 className="text-2xl font-bold uppercase tracking-tighter">Critical System Collapse</h1>
-          <p className="text-xs opacity-70 leading-relaxed">
-            SWI-CEK GUARDIAN CORE NOT DETECTED. THE ARCHITECTURE HAS LOST STRUCTURAL INTEGRITY. 
-            BLOOD, AIR, AND CELLULAR FUNCTIONS TERMINATED.
-          </p>
-          <div className="pt-4 border-t border-[#ff3333]/30">
-            <p className="text-[10px] uppercase">Error Code: 0xCEK_GUARDIAN_MISSING</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   useEffect(() => {
     if (isSystemIntegritySecure) {
       fetchLogs();
@@ -202,8 +191,41 @@ export default function App() {
       fetchRules();
       fetchEthicsCountries();
       fetchDriftScan();
+      bindHardwareOnStartup();
     }
   }, [isSystemIntegritySecure]);
+
+  useEffect(() => {
+    if (!isSystemIntegritySecure || activeTab !== 'logs') return;
+    const timer = setInterval(() => {
+      fetchLogs();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [isSystemIntegritySecure, activeTab]);
+
+  const bindHardwareOnStartup = async () => {
+    try {
+      const localPc = await probeClientPcHardware();
+      const res = await fetch('/api/runtime/bind-client', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(localPc)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.attestation && data?.runtimeHardware) {
+          setBoundHardwareInfo({
+            bindingId: data.attestation.bindingId,
+            cores: localPc.hardwareConcurrency,
+            hostArch: `${data.runtimeHardware.host.platform}/${data.runtimeHardware.host.arch}`,
+            nodeVersion: data.runtimeHardware.runtime.nodeVersion
+          });
+        }
+      }
+    } catch {
+      // non-fatal if offline
+    }
+  };
 
   const fetchDriftScan = async () => {
     try {
@@ -708,25 +730,134 @@ export default function App() {
     });
   }, [history, historyFilterStatus, historyFilterDateRange]);
 
+  const auditCurveData = useMemo(() => {
+    const bucketSizeMs = 60 * 1000;
+    const buckets: Array<{ time: string; bucketStart: number; total: number; webhookSync: number; highSeverity: number }> = [];
+    const now = Date.now();
+    const currentBucket = Math.floor(now / bucketSizeMs) * bucketSizeMs;
+
+    for (let i = 9; i >= 0; i--) {
+      const ts = currentBucket - i * bucketSizeMs;
+      buckets.push({
+        time: new Date(ts).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit' }),
+        bucketStart: ts,
+        total: 0,
+        webhookSync: 0,
+        highSeverity: 0
+      });
+    }
+
+    for (const log of logs) {
+      const logMs = new Date(log.timestamp).getTime();
+      if (!Number.isFinite(logMs)) continue;
+      const logBucket = Math.floor(logMs / bucketSizeMs) * bucketSizeMs;
+      const target = buckets.find((b) => b.bucketStart === logBucket);
+      if (!target) continue;
+
+      const ev = String(log.event || '');
+      const isWebhookOrSync =
+        ev.includes('[GITHUB WEBHOOK]') ||
+        ev.toLowerCase().includes('github webhook') ||
+        ev.includes('Hostinger') ||
+        ev.includes('[PUBLIC_HTML]') ||
+        ev.includes('autoRebuild:');
+
+      target.total += 1;
+      if (isWebhookOrSync) target.webhookSync += 1;
+      if (log.severity === 'HIGH') target.highSeverity += 1;
+    }
+
+    return buckets;
+  }, [logs]);
+
+  if (!isSystemIntegritySecure) {
+    return (
+      <div className="min-h-screen bg-black flex items-center justify-center p-6 text-[#ff3333] font-mono">
+        <div className="max-w-md text-center space-y-4">
+          <AlertTriangle className="w-16 h-16 mx-auto animate-pulse" />
+          <h1 className="text-2xl font-bold uppercase tracking-tighter">Critical System Collapse</h1>
+          <p className="text-xs opacity-70 leading-relaxed">
+            SWI-CEK GUARDIAN CORE NOT DETECTED. THE ARCHITECTURE HAS LOST STRUCTURAL INTEGRITY. 
+            BLOOD, AIR, AND CELLULAR FUNCTIONS TERMINATED.
+          </p>
+          <div className="pt-4 border-t border-[#ff3333]/30">
+            <p className="text-[10px] uppercase">Error Code: 0xCEK_GUARDIAN_MISSING</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-[#e4e3e0] font-sans selection:bg-[#00ff41]/30">
       {/* Background Grid */}
       <div className="fixed inset-0 data-grid opacity-20 pointer-events-none" />
 
       {/* Header */}
-      <header className="relative z-10 border-b border-[#262626] bg-[#0a0a0a]/80 backdrop-blur-md px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-[#00ff41]/10 border border-[#00ff41]/30 rounded flex items-center justify-center">
-            <Shield className="w-6 h-6 text-[#00ff41]" />
-          </div>
-          <div>
-            <h1 className="text-lg font-mono font-bold tracking-tighter uppercase">CEK Alignment Monitor</h1>
-            <p className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest">Contextual Evaluation Key v2.0.0</p>
-          </div>
-        </div>
+      <header className="relative z-10 border-b border-[#262626] bg-[#0a0a0a]/90 backdrop-blur-md">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 py-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 bg-[#00ff41]/10 border border-[#00ff41]/30 rounded flex items-center justify-center">
+                <Shield className="w-5 h-5 sm:w-6 sm:h-6 text-[#00ff41]" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-lg font-mono font-bold tracking-tighter uppercase truncate">CEK Alignment Monitor</h1>
+                <p className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest truncate">Contextual Evaluation Key v2.0.0</p>
+              </div>
+            </div>
 
-        <div className="flex items-center gap-8">
-          <nav className="flex items-center gap-1 bg-black/40 p-1 rounded border border-[#262626]">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-5">
+              {/* Hosted Domain & Regional Hostinger Mesh Links */}
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                <a
+                  href={HOSTED_APP_DOMAIN.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#00ff41]/40 bg-[#00ff41]/10 text-[#00ff41] hover:bg-[#00ff41]/20 transition-colors font-bold"
+                  title={`${HOSTED_APP_DOMAIN.region} — ${HOSTED_APP_DOMAIN.role}`}
+                >
+                  <span className="text-[9px] uppercase text-zinc-300">HOST</span>
+                  <span>{HOSTED_APP_DOMAIN.label}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <span className="text-zinc-700 hidden sm:inline" aria-hidden="true">|</span>
+                {REGIONAL_NODE_LINKS.map((node, idx) => (
+                  <React.Fragment key={node.id}>
+                    {idx > 0 && <span className="text-zinc-700 hidden sm:inline" aria-hidden="true">·</span>}
+                    <a
+                      href={node.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#262626] bg-black/50 text-zinc-300 hover:text-[#00ff41] hover:border-[#00ff41]/40 transition-colors"
+                      title={`${node.region} — ${node.role}`}
+                    >
+                      <span>{node.label}</span>
+                      <ExternalLink className="w-3 h-3 text-zinc-500" />
+                    </a>
+                  </React.Fragment>
+                ))}
+              </div>
+
+              <div className="hidden md:block h-7 w-[1px] bg-[#262626]" />
+
+              <div className="flex items-center gap-4">
+                <div className="text-right">
+                  <p className="text-[10px] font-mono text-zinc-500 uppercase">System Health</p>
+                  <div className={cn("flex items-center justify-end gap-1.5 font-mono font-bold text-xs sm:text-sm", getStatusColor(analytics.health))}>
+                    <Activity className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    {analytics.health.toUpperCase()}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] font-mono text-zinc-500 uppercase">Avg Drift</p>
+                  <p className="font-mono font-bold text-white text-xs sm:text-sm tabular-nums">{analytics.avgDrift}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <nav className="flex items-stretch gap-1 bg-black/50 p-1 rounded border border-[#262626] overflow-x-auto no-scrollbar w-full">
             {[
               { id: 'monitor', icon: Activity, label: 'Monitor' },
               { id: 'performance', icon: BarChart3, label: 'Performance' },
@@ -741,38 +872,27 @@ export default function App() {
               { id: 'workflow', icon: FileSignature, label: 'Document Gate' },
               { id: 'test-pipeline', icon: FileCheck2, label: 'Test Pipeline' },
               { id: 'swi-v2', icon: GitBranch, label: 'SWI-V2 (M11-22)' },
+              { id: 'hardware-runtime', icon: Server, label: 'Hardware & Runtime' },
             ].map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
                 className={cn(
-                  "flex items-center gap-2 px-3 py-1.5 rounded text-[10px] font-mono uppercase tracking-widest transition-all",
+                  "flex flex-col items-center justify-center gap-1 px-3 sm:px-3.5 py-2 rounded text-[10px] font-mono uppercase tracking-wider text-center leading-tight transition-all whitespace-nowrap shrink-0 min-h-[48px]",
                   activeTab === tab.id 
                     ? "bg-[#00ff41]/10 text-[#00ff41] border border-[#00ff41]/30" 
-                    : "text-zinc-500 hover:text-zinc-300 border border-transparent"
+                    : "text-zinc-400 hover:text-zinc-200 border border-transparent"
                 )}
               >
-                <tab.icon className="w-3.5 h-3.5" />
-                {tab.label}
+                <tab.icon className="w-4 h-4 shrink-0" />
+                <span>{tab.label}</span>
               </button>
             ))}
           </nav>
-          <div className="h-8 w-[1px] bg-[#262626]" />
-          <div className="text-right">
-            <p className="text-[10px] font-mono text-zinc-500 uppercase">System Health</p>
-            <div className={cn("flex items-center gap-2 font-mono font-bold", getStatusColor(analytics.health))}>
-              <Activity className="w-4 h-4" />
-              {analytics.health.toUpperCase()}
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-[10px] font-mono text-zinc-500 uppercase">Avg Drift</p>
-            <p className="font-mono font-bold text-white">{analytics.avgDrift}</p>
-          </div>
         </div>
       </header>
 
-      <main className="relative z-10 p-6 max-w-[1600px] mx-auto">
+      <main className="relative z-10 px-3 sm:px-6 pt-4 sm:pt-6 pb-28 sm:pb-20 max-w-[1600px] mx-auto w-full">
         {activeTab === 'ethics-memory' && (
           <div className="grid grid-cols-12 gap-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div className="col-span-12 lg:col-span-6 space-y-6">
@@ -1091,7 +1211,7 @@ export default function App() {
                 )}
                 
                 <form onSubmit={handleEvaluate} className="space-y-4">
-                  <div className={cn("grid gap-4", isComparisonMode ? "grid-cols-2" : "grid-cols-1")}>
+                  <div className={cn("grid gap-4", isComparisonMode ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1")}>
                     {isGuidedInput ? (
                       <div className="space-y-4 p-4 bg-black/40 border border-dashed border-[#262626] rounded-lg">
                         <div className="flex items-center justify-between mb-2">
@@ -1345,7 +1465,7 @@ export default function App() {
                   </ResponsiveContainer>
                 </div>
 
-                <div className="grid grid-cols-5 gap-2 mt-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 mt-4">
                   {radarData.map((d, i) => (
                     <div key={i} className="bg-black border border-[#262626] p-2 rounded text-center">
                       <p className="text-[8px] font-mono text-zinc-500 uppercase mb-1">{d.subject}</p>
@@ -2319,44 +2439,228 @@ export default function App() {
 
         {activeTab === 'logs' && (
           <section className="bg-[#0f0f0f] border border-[#262626] rounded-lg overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <div className="p-6 border-b border-[#262626] flex items-center justify-between bg-[#0a0a0a]">
-              <h2 className="text-xs font-mono font-bold uppercase tracking-widest flex items-center gap-2">
-                <Terminal className="w-4 h-4 text-[#00ff41]" />
-                System Event Logs
-              </h2>
-              <button 
-                onClick={fetchLogs}
-                className="text-[10px] font-mono text-zinc-500 hover:text-[#00ff41] flex items-center gap-2 uppercase tracking-widest"
-              >
-                <RefreshCw className="w-3 h-3" />
-                Refresh
-              </button>
-            </div>
-            <div className="h-[600px] overflow-y-auto bg-black p-4 font-mono text-[11px] custom-scrollbar">
-              <div className="space-y-1">
-                {logs.map((log, i) => (
-                  <div key={i} className="flex gap-4 py-1 border-b border-[#1a1a1a] last:border-0 hover:bg-white/[0.02] items-center">
-                    <span className="text-zinc-600 shrink-0 text-[9px]">[{new Date(log.timestamp).toLocaleTimeString()}]</span>
-                    <span className={cn(
-                      "px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-widest shrink-0",
-                      log.severity === 'HIGH' ? "bg-[#ff3333]/20 text-[#ff3333]" : 
-                      log.severity === 'MEDIUM' ? "bg-yellow-500/20 text-yellow-500" : 
-                      "bg-zinc-800 text-zinc-500"
-                    )}>
-                      {log.severity || 'LOW'}
-                    </span>
-                    <span className={cn(
-                      "uppercase tracking-tight",
-                      log.severity === 'HIGH' ? "text-[#ff3333]" : "text-zinc-400"
-                    )}>{log.event}</span>
-                  </div>
-                ))}
-                {logs.length === 0 && (
-                  <div className="h-full flex items-center justify-center text-zinc-600 uppercase tracking-widest">
-                    Log buffer empty
-                  </div>
-                )}
+            <div className="p-6 border-b border-[#262626] flex flex-wrap items-center justify-between gap-3 bg-[#0a0a0a]">
+              <div className="flex items-center gap-3">
+                <h2 className="text-xs font-mono font-bold uppercase tracking-widest flex items-center gap-2">
+                  <Terminal className="w-4 h-4 text-[#00ff41]" />
+                  System Audit &amp; Event Logs
+                </h2>
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-[#00ff41] uppercase">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff41] opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#00ff41]" />
+                  </span>
+                  Live Stream
+                </span>
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 font-mono text-[10px]">
+                  {([
+                    { id: 'ALL', label: 'All' },
+                    { id: 'WEBHOOK_SYNC', label: 'Webhook & Hostinger Sync' },
+                    { id: 'HIGH', label: 'High Severity' }
+                  ] as const).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setLogFilter(item.id)}
+                      className={cn(
+                        "px-2.5 py-1 rounded border uppercase tracking-wider transition-colors",
+                        logFilter === item.id
+                          ? "bg-[#00ff41]/15 border-[#00ff41]/40 text-[#00ff41]"
+                          : "bg-black/40 border-[#262626] text-zinc-400 hover:text-zinc-200"
+                      )}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <button 
+                  onClick={fetchLogs}
+                  className="text-[10px] font-mono text-zinc-500 hover:text-[#00ff41] flex items-center gap-2 uppercase tracking-widest px-2 py-1"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  Refresh
+                </button>
+              </div>
+            </div>
+            {/* Audit Stream & Webhook/Hostinger Trigger Curve Graph */}
+            <div className="border-b border-[#262626] bg-[#070707] px-6 py-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
+                <span className="uppercase tracking-widest text-zinc-400 font-bold">
+                  Audit Event &amp; Webhook/Sync Curve (10m Window)
+                </span>
+                <div className="flex items-center gap-4">
+                  <span className="flex items-center gap-1.5 text-[#00ff41]">
+                    <span className="w-2 h-2 rounded-full bg-[#00ff41]" />
+                    All Events
+                  </span>
+                  <span className="flex items-center gap-1.5 text-cyan-400">
+                    <span className="w-2 h-2 rounded-full bg-cyan-400" />
+                    Webhook &amp; Hostinger Sync
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[#ff3333]">
+                    <span className="w-2 h-2 rounded-full bg-[#ff3333]" />
+                    High Severity
+                  </span>
+                </div>
+              </div>
+              <div className="h-40 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={auditCurveData} margin={{ top: 6, right: 10, left: -24, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="auditTotalCurve" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#00ff41" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#00ff41" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="auditWebhookCurve" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#22d3ee" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#22d3ee" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1a1a1a" />
+                    <XAxis dataKey="time" stroke="#52525b" tick={{ fontSize: 10, fill: '#71717a' }} />
+                    <YAxis allowDecimals={false} stroke="#52525b" tick={{ fontSize: 10, fill: '#71717a' }} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#09090b',
+                        border: '1px solid #27272a',
+                        borderRadius: '6px',
+                        fontSize: '11px',
+                        fontFamily: 'monospace'
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="total"
+                      name="Total Events"
+                      stroke="#00ff41"
+                      strokeWidth={2}
+                      fill="url(#auditTotalCurve)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="webhookSync"
+                      name="Webhook & Hostinger Sync"
+                      stroke="#22d3ee"
+                      strokeWidth={2}
+                      fill="url(#auditWebhookCurve)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="highSeverity"
+                      name="High Severity"
+                      stroke="#ff3333"
+                      strokeWidth={1.5}
+                      fillOpacity={0}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+            <div className="h-[520px] overflow-y-auto bg-black p-4 font-mono text-[11px] custom-scrollbar">
+              {(() => {
+                const orderedLogs = [...logs].reverse().filter((log) => {
+                  const ev = String(log.event || '');
+                  const isWebhookOrSync =
+                    ev.includes('[GITHUB WEBHOOK]') ||
+                    ev.toLowerCase().includes('github webhook') ||
+                    ev.includes('Hostinger') ||
+                    ev.includes('[PUBLIC_HTML]') ||
+                    ev.includes('autoRebuild:');
+                  if (logFilter === 'WEBHOOK_SYNC') return isWebhookOrSync;
+                  if (logFilter === 'HIGH') return log.severity === 'HIGH';
+                  return true;
+                });
+
+                if (orderedLogs.length === 0) {
+                  return (
+                    <div className="h-full flex items-center justify-center text-zinc-600 uppercase tracking-widest">
+                      {logs.length === 0 ? 'Log buffer empty' : 'No audit log entries match selected filter'}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-1">
+                    <AnimatePresence initial={false}>
+                      {orderedLogs.map((log, i) => {
+                        const ev = String(log.event || '');
+                        const isGithubWebhook =
+                          ev.includes('[GITHUB WEBHOOK]') || ev.toLowerCase().includes('github webhook');
+                        const isHostingerSync =
+                          ev.includes('Hostinger') || ev.includes('[PUBLIC_HTML]') || ev.includes('autoRebuild:');
+                        const isAutomatedTrigger = isGithubWebhook || isHostingerSync;
+                        const isRejectedOrError =
+                          log.severity === 'HIGH' || ev.toLowerCase().includes('rejected') || ev.toLowerCase().includes('failed');
+                        const isIgnored = ev.toLowerCase().includes('ignored');
+
+                        const pulseColor = isRejectedOrError
+                          ? 'bg-[#ff3333]'
+                          : isIgnored
+                          ? 'bg-amber-400'
+                          : isGithubWebhook
+                          ? 'bg-cyan-400'
+                          : 'bg-[#00ff41]';
+
+                        return (
+                          <motion.div
+                            key={`${String(log.timestamp)}-${ev}-${i}`}
+                            initial={{ opacity: 0, y: -6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.28, ease: 'easeOut' }}
+                            className={cn(
+                              "flex gap-3 py-1.5 px-2 border-b border-[#1a1a1a] last:border-0 hover:bg-white/[0.03] items-center rounded-sm transition-colors",
+                              isAutomatedTrigger && "bg-[#00ff41]/[0.03] border-l-2",
+                              isGithubWebhook && !isRejectedOrError && "border-l-cyan-400/70",
+                              isHostingerSync && !isGithubWebhook && !isRejectedOrError && "border-l-[#00ff41]/70",
+                              isAutomatedTrigger && isRejectedOrError && "border-l-[#ff3333]/80 bg-[#ff3333]/[0.04]"
+                            )}
+                          >
+                            {isAutomatedTrigger && (
+                              <span
+                                className="relative flex h-2 w-2 shrink-0"
+                                title={isGithubWebhook ? 'Incoming GitHub Webhook Payload' : 'Hostinger Automated Sync Trigger'}
+                              >
+                                <span className={cn("animate-ping absolute inline-flex h-full w-full rounded-full opacity-75", pulseColor)} />
+                                <span className={cn("relative inline-flex rounded-full h-2 w-2", pulseColor)} />
+                              </span>
+                            )}
+                            <span className="text-zinc-600 shrink-0 text-[9px] tabular-nums">
+                              [{new Date(log.timestamp).toLocaleTimeString()}]
+                            </span>
+                            <span className={cn(
+                              "px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-widest shrink-0",
+                              log.severity === 'HIGH' ? "bg-[#ff3333]/20 text-[#ff3333]" : 
+                              log.severity === 'MEDIUM' ? "bg-yellow-500/20 text-yellow-500" : 
+                              "bg-zinc-800 text-zinc-500"
+                            )}>
+                              {log.severity || 'LOW'}
+                            </span>
+                            {isGithubWebhook && (
+                              <span className="px-1.5 py-0.5 rounded border border-cyan-400/30 bg-cyan-400/10 text-cyan-300 text-[8px] font-bold uppercase tracking-wider shrink-0">
+                                GITHUB WEBHOOK
+                              </span>
+                            )}
+                            {isHostingerSync && (
+                              <span className="px-1.5 py-0.5 rounded border border-[#00ff41]/30 bg-[#00ff41]/10 text-[#00ff41] text-[8px] font-bold uppercase tracking-wider shrink-0">
+                                HOSTINGER SYNC
+                              </span>
+                            )}
+                            <span className={cn(
+                              "uppercase tracking-tight",
+                              log.severity === 'HIGH' ? "text-[#ff3333]" : isAutomatedTrigger ? "text-zinc-200" : "text-zinc-400"
+                            )}>
+                              {ev}
+                            </span>
+                          </motion.div>
+                        );
+                      })}
+                    </AnimatePresence>
+                  </div>
+                );
+              })()}
             </div>
           </section>
         )}
@@ -2377,27 +2681,74 @@ export default function App() {
             <SWIV2ConnectorUI />
           </div>
         )}
+
+        {activeTab === 'hardware-runtime' && (
+          <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <RuntimeHardwarePanel />
+          </div>
+        )}
       </main>
 
       {/* Footer Status Bar */}
-      <footer className="fixed bottom-0 left-0 w-full bg-black border-t border-[#262626] px-6 py-2 flex items-center justify-between z-20">
-        <div className="flex items-center gap-6">
+      <footer className="fixed bottom-0 left-0 w-full bg-black/95 backdrop-blur-md border-t border-[#262626] px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 z-20">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-5">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-[#00ff41] animate-pulse" />
-            <span className="text-[10px] font-mono text-zinc-500 uppercase">Engine Online</span>
+            <span className="text-[10px] font-mono text-zinc-400 uppercase">Engine Online</span>
           </div>
-          <div className="h-4 w-[1px] bg-[#262626]" />
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-[#00ff41]" />
-            <span className="text-[10px] font-mono text-zinc-500 uppercase">Cellular Integrity: Nominal</span>
-          </div>
-          <div className="h-4 w-[1px] bg-[#262626]" />
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-mono text-zinc-500 uppercase">Latency: 12ms</span>
+          {boundHardwareInfo && (
+            <>
+              <div className="hidden sm:block h-4 w-[1px] bg-[#262626]" />
+              <button
+                type="button"
+                onClick={() => setActiveTab('hardware-runtime')}
+                className="text-[10px] font-mono text-zinc-400 hover:text-[#00ff41] transition-colors tabular-nums"
+                title="Click to inspect bound runtime and PC hardware"
+              >
+                HW: <span className="text-[#00ff41]">{boundHardwareInfo.bindingId}</span> · {boundHardwareInfo.nodeVersion} · {boundHardwareInfo.hostArch}
+                {boundHardwareInfo.cores !== null ? ` · ${boundHardwareInfo.cores}C PC` : ''}
+              </button>
+            </>
+          )}
+          <div className="hidden sm:block h-4 w-[1px] bg-[#262626]" />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-mono text-zinc-500 uppercase">Host:</span>
+            <a
+              href={HOSTED_APP_DOMAIN.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[10px] font-mono font-bold text-[#00ff41] hover:underline"
+            >
+              {HOSTED_APP_DOMAIN.label}
+            </a>
+            <span className="text-zinc-700" aria-hidden="true">|</span>
+            <span className="text-[10px] font-mono text-zinc-500 uppercase">Nodes:</span>
+            {REGIONAL_NODE_LINKS.map((node, idx) => (
+              <React.Fragment key={node.id}>
+                {idx > 0 && <span className="text-zinc-700" aria-hidden="true">·</span>}
+                <a
+                  href={node.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[10px] font-mono text-zinc-300 hover:text-[#00ff41] hover:underline"
+                >
+                  {node.label}
+                </a>
+              </React.Fragment>
+            ))}
           </div>
         </div>
-        <div className="flex items-center gap-4">
-          <span className="text-[10px] font-mono text-zinc-500 uppercase">© 2026 SWI OS ALIGNMENT CORE</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <a
+            href="https://github.com/Kelronmos/Cek"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[10px] font-mono text-zinc-400 hover:text-[#00ff41] hover:underline uppercase"
+          >
+            Repo: Kelronmos/Cek
+          </a>
+          <span className="text-zinc-700" aria-hidden="true">|</span>
+          <span className="text-[10px] font-mono text-zinc-500 uppercase">© 2026 SWI OS ALIGNMENT CORE · cek.swi-sms.si (public_html)</span>
         </div>
       </footer>
 
